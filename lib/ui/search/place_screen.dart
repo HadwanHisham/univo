@@ -26,7 +26,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Text(place.short),
             if (!place.isMahallah)
@@ -54,7 +54,13 @@ class _PlaceScreenState extends State<PlaceScreen> {
 }
 
 /// Bottom sheet to pick a kulliyyah or mahallah. Returns the chosen place.
-Future<Place?> pickPlace(BuildContext context, {String? selected}) =>
+Future<Place?> pickPlace(
+  BuildContext context, {
+  String? selected,
+  String title = 'Tag a place',
+  String message =
+      'Optional. Helps people find posts about their kulliyyah or mahallah.',
+}) =>
     showModalBottomSheet<Place>(
       context: context,
       isScrollControlled: true,
@@ -67,10 +73,9 @@ Future<Place?> pickPlace(BuildContext context, {String? selected}) =>
           controller: controller,
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           children: [
-            Text('Tag a place', style: Theme.of(context).textTheme.titleLarge),
+            Text(title, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('Optional. Helps people find posts about their kulliyyah or '
-                'mahallah.'),
+            Text(message),
             PlaceChips(
               selected: selected,
               onSelected: (place) => Navigator.pop(context, place),

@@ -28,8 +28,8 @@ Univo's rebuild (new design, code and security rules) is by Hadwan.
 ## Features
 
 - **Topics:** Confession, Q&A, Campus news, Cats & life, Lost & found, Events and Food. You can
-  filter the feed by topic and sort it by latest, **hot this week** (the liveliest posts of the
-  last 7 days) or most liked.
+  filter the feed by topic and by kulliyyah or mahallah, and sort it by latest, **hot this week**
+  (the liveliest posts of the last 7 days) or most liked, all in one tap.
 - **IIUM places:** tag a post with a kulliyyah (KICT, KENMS, AIKOL…) or a mahallah, then tap the
   tag or browse from Search to see everything about that place.
 - **Polls:** add 2 to 4 options to a post. Votes are anonymous: everyone sees the totals, and only
