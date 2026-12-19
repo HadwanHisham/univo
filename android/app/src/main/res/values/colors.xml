@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Define the splash background color -->
+    <color name="splash_background">#FFFFFF</color> <!-- Replace #FFFFFF with your desired color -->
+</resources>
