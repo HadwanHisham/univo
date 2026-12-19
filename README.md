@@ -1,67 +1,148 @@
-# Beyond Word
+# Univo
 
-An anonymous confession app for university students, built with Flutter and Firebase.
-Students can share what they can't say out loud, and admins keep the space safe by
-reviewing posts with images and acting on reports.
+**Your campus, anonymously.** Univo is an anonymous community app for IIUM students, built with
+Flutter and Firebase. You can post a confession, ask a question, share campus news or a cat photo,
+and help each other with answers. Everyone sees a random nickname such as *Curious Otter 31*, never
+your name or email.
 
-Final year project, Bachelor of IT (Hons), IIUM. **Grade A**, presented at the FYP showcase.
+A student project, not an official IIUM app.
 
-## Features
+| Feed | Q&A thread | New post | Moderation | Dark mode |
+|---|---|---|---|---|
+| ![Feed](docs/screenshots/feed.png) | ![Q&A thread with a best answer](docs/screenshots/thread.png) | ![New post](docs/screenshots/compose.png) | ![Moderation](docs/screenshots/moderation.png) | ![Feed in dark mode](docs/screenshots/feed_dark.png) |
 
-**For students**
-- Sign up and log in with email and password, or with Google
-- Post a confession anonymously, with an optional image
-- Like, save and comment on confessions
-- Search by keyword, and sort the feed by likes or by date
-- Report a confession (self-harm, violence or hate, or a personal attack)
-- Profile page with your own and your saved confessions
+## Where it came from
 
-**For admins**
-- Review confessions with an image: approve or reject them before they appear (text-only confessions go live straight away; only approved posts are shown or searchable)
-- Handle reports: blur or delete a reported post, and mark reports as solved
-- Give admin rights to other users
-
-## Built with
-
-| Part | Technology |
-|---|---|
-| App | Flutter (Dart), Provider for state |
-| Sign-in | Firebase Authentication (email/password and Google) |
-| Data | Cloud Firestore: `users`, `posts`, `reports` |
-| Images | Compressed on the phone (max 1080 px) and stored inside the post in Firestore, so no paid Storage plan is needed |
-
-## Team
+Univo is the next version of **Beyond Word**, our final year project for the Bachelor of IT (Hons)
+at IIUM (**Grade A**, presented at the FYP showcase). Beyond Word was an anonymous confession app
+meant to replace the Telegram confession channels students used. Univo keeps that idea and widens
+it into a Threads-style community: any topic, questions with answers, and moderation built in.
 
 Beyond Word was created by a team of two:
 
 - **PARTNER_NAME**: co-creator of the idea; PARTNER_PART
 - **Hadwan Hisham**: co-creator of the idea; backend (Firebase Auth, Firestore), UI and database design
 
-This repository is a clean re-publish of our final year project code, prepared by Hadwan.
-Firebase keys and project settings were removed, so you connect it to your own Firebase project to run it.
+Univo's rebuild (new design, code and security rules) is by Hadwan.
 
-## Run it yourself
+## Features
 
-1. Install [Flutter](https://docs.flutter.dev/get-started/install) and the [FlutterFire CLI](https://firebase.google.com/docs/flutter/setup).
-2. Create your own Firebase project and turn on Authentication (Email/Password and Google) and Firestore. Storage is not needed.
-   For Google sign-in on Android, add your debug SHA-1 fingerprint to the Firebase Android app.
-3. Connect the app to it. This creates the config files, which are kept out of git:
-   ```
-   flutterfire configure --out=lib/utils/firebase_options.dart
-   ```
-4. Deploy the security rules (signed-in users only): add `"firestore": {"rules": "firestore.rules"}`
-   to the `firebase.json` that step 3 created, then run `firebase deploy --only firestore:rules`
-5. `flutter pub get`, then `flutter run`
-6. To use the admin screens, set `isAdmin: true` on your user's document in the Firestore `users` collection. After that, admins can grant admin rights to others from inside the app.
+- **Topics:** Confession, Q&A, Campus news, Cats & life, Lost & found, Events and Food. You can
+  filter the feed by topic and sort it by latest or most liked.
+- **Q&A:** replies on a question are answers. The asker can mark one as the **best answer**; it is
+  pinned to the top and the question shows *Answered*.
+- **Anonymous by design:** each account gets a random nickname with an animal avatar. Other users
+  can't see emails, real names or account ids.
+- **Photos without a paid plan:** photos are shrunk on the phone (max 1080 px) and stored inside
+  the post in Firestore, so Firebase Storage and the Blaze plan aren't needed.
+- **Safety:** posts with a photo wait for a moderator. Anyone can report a post with a reason.
+  Moderators approve or reject photo posts, keep or hide reported posts, and add other moderators
+  by nickname.
+- **Also:** likes, saved posts, search as you type, light and dark mode following the phone, and
+  sign-in with email or Google.
+
+## How anonymity works
+
+| Collection | Who can read it | What it holds |
+|---|---|---|
+| `profiles/{uid}` | Signed-in users | The nickname only |
+| `users/{uid}` | The owner and moderators | Moderator flag and saved posts. No email is stored |
+| `posts`, `posts/{id}/replies` | Signed-in users (approved posts only) | Nickname, topic, text, optional photo, likes |
+| `reports` | Moderators | Post id, reason, status |
+
+The email lives only in Firebase Authentication. [`firestore.rules`](firestore.rules) enforces this
+on the server, so a modified app can't get around it. For example:
+
+- A post's nickname must match the author's own profile, and a nickname has to be built from the
+  app's own word lists.
+- Text posts go live at once, but posts with a photo must start as *pending*.
+- A like only adds or removes your own id. Reply counts change by exactly one, together with the
+  reply itself.
+- Only the asker can choose the best answer, and it must be a reply that exists.
+- Users can't make themselves moderators, and only moderators can change a post's status or read
+  reports.
+
+[`tool/rules_check.py`](tool/rules_check.py) tests the rules with 62 allowed and denied cases
+against the local emulators.
+
+## Built with
+
+| Part | Technology |
+|---|---|
+| App | Flutter 3 (Dart 3), Material 3, Provider |
+| Sign-in | Firebase Authentication (email and password, Google) |
+| Data | Cloud Firestore with security rules and composite indexes |
+| Tests | `flutter test` (unit and widget tests) and a rules test against the Firebase emulators |
 
 ## Project structure
 
 ```
 lib/
-  models/     user, post, report, admin
-  services/   auth_service (sign-in), post_service (posts, likes, comments, moderation)
-  screens/    users/ (home, search, create post, profile) and admin/ (reviews, reports, permissions)
-  widgets/    post card, comments, like, save, report, filter, search
-  utils/      post_image (stores and shows images from Firestore), Firebase options
-firestore.rules   security rules: only signed-in users can read or write
+  main.dart            starts Firebase (and the local emulators when asked)
+  app.dart             sign-in gate; sets up the session (nickname, moderator flag, saved posts)
+  core/                theme and colours, topics, nickname words, time labels, photo handling
+  data/models/         Post, Reply, Report, Session
+  data/repositories/   auth, users, posts and replies, moderation: all Firestore access lives here
+  ui/                  screens by feature: auth, home, post, search, profile, moderation, widgets
+firestore.rules        server-side security rules
+firestore.indexes.json composite indexes for the feed, topics, profile and search
+tool/                  rules_check.py, seed_demo.py, generate_icons.dart
+test/                  unit and widget tests
 ```
+
+## Run it yourself
+
+You need [Flutter](https://docs.flutter.dev/get-started/install), the
+[Firebase CLI](https://firebase.google.com/docs/cli) and the
+[FlutterFire CLI](https://firebase.google.com/docs/flutter/setup), plus Java 25 or newer for the
+Firebase emulators.
+
+1. Create a Firebase project and turn on Authentication (Email/Password and Google) and Firestore.
+   For Google sign-in on Android, add your debug SHA-1 fingerprint to the Firebase Android app.
+2. Connect the app. This creates the config files, which are kept out of git:
+   ```
+   flutterfire configure --out=lib/firebase_options.dart
+   ```
+3. Add the Firestore and emulator settings to the `firebase.json` that step 2 created:
+   ```json
+   "firestore": { "rules": "firestore.rules", "indexes": "firestore.indexes.json" },
+   "emulators": {
+     "auth": { "port": 9099, "host": "0.0.0.0" },
+     "firestore": { "port": 8080, "host": "0.0.0.0" },
+     "ui": { "enabled": false },
+     "singleProjectMode": true
+   }
+   ```
+
+### Try it on your computer (no real data)
+
+```
+firebase emulators:start --only auth,firestore
+python tool/seed_demo.py
+flutter run --dart-define=USE_EMULATORS=true
+```
+
+The seed script fills the local emulators with demo posts. Sign in with `demo@univo.test` /
+`univo-demo`. That account is a moderator, so you can try every screen. On the Android emulator the
+app reaches your computer at `10.0.2.2`; on a real phone, add `--dart-define=EMULATOR_HOST=<your PC's IP>`.
+
+### Use your real Firebase project
+
+```
+firebase deploy --only firestore:rules,firestore:indexes
+flutter run
+```
+
+To make the first moderator, set `isAdmin: true` on your own document in the `users` collection in
+the Firebase console. After that, moderators can add others from the Team tab.
+
+## Checks
+
+```
+flutter analyze
+flutter test
+python tool/rules_check.py      # emulators must be running; wipes emulator data first
+```
+
+To change the logo, edit `lib/ui/widgets/univo_logo.dart`, then run
+`flutter test tool/generate_icons.dart` and `dart run flutter_launcher_icons`.

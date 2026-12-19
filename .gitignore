@@ -46,6 +46,7 @@ app.*.map.json
 
 # Firebase config is generated per developer with `flutterfire configure`; never commit it
 firebase.json
+lib/firebase_options.dart
 lib/utils/firebase_options.dart
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist

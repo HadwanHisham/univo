@@ -1,0 +1,93 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+
+/// Friendly empty / error message used by every list.
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 48),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 44, color: scheme.primary.withValues(alpha: 0.7)),
+            const SizedBox(height: 14),
+            Text(title,
+                textAlign: TextAlign.center,
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w600)),
+            if (message != null) ...[
+              const SizedBox(height: 6),
+              Text(message!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: scheme.onSurfaceVariant)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ErrorState extends StatelessWidget {
+  const ErrorState(this.error, {super.key});
+  final Object? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final offline = error is FirebaseException &&
+        (error as FirebaseException).code == 'unavailable';
+    return EmptyState(
+      icon: offline ? Icons.wifi_off_rounded : Icons.error_outline_rounded,
+      title: offline ? "You're offline" : "Couldn't load this",
+      message: offline
+          ? 'Check your connection and try again.'
+          : 'Please try again in a moment.',
+    );
+  }
+}
+
+class LoadingState extends StatelessWidget {
+  const LoadingState({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: CircularProgressIndicator(strokeWidth: 2.4),
+        ),
+      );
+}
+
+void showSnack(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// Runs [action] and shows a snackbar if it fails.
+Future<bool> runGuarded(BuildContext context, Future<void> Function() action,
+    {String failure = 'Something went wrong. Please try again.'}) async {
+  try {
+    await action();
+    return true;
+  } catch (_) {
+    if (context.mounted) showSnack(context, failure);
+    return false;
+  }
+}

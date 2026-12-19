@@ -1,12 +1,200 @@
 rules_version = '2';
 
-// Development rules: only signed-in users can read or write.
-// This blocks anonymous access from the internet (unlike Firebase "test mode").
-// Before a real launch, tighten these per collection (e.g. only admins approve posts).
+// Univo security rules.
+//
+// Anonymity: the only public thing about a user is their random nickname
+// (profiles/{uid}). The private users/{uid} document holds the admin flag and
+// saved posts, readable only by the owner and admins. No email is stored.
+//
+// Checked by tool/rules_check.py against the local emulator.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if request.auth != null;
+
+    // ---- helpers ----
+
+    function signedIn() {
+      return request.auth != null;
     }
+
+    function isMe(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function userDoc(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(userDoc(request.auth.uid))
+        && get(userDoc(request.auth.uid)).data.isAdmin == true;
+    }
+
+    function myNickname() {
+      return get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.nickname;
+    }
+
+    // Only these fields change in this update.
+    function onlyChanged(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    // Same word lists as lib/core/nickname.dart, so nicknames can't be invented.
+    function validNickname(name) {
+      let parts = name.split(' ');
+      return name.matches('^[A-Z][a-z]+ [A-Z][a-z]+ [1-9][0-9]$')
+        && parts[0] in ['Quiet', 'Brave', 'Sleepy', 'Curious', 'Gentle', 'Witty',
+                        'Calm', 'Lucky', 'Sunny', 'Clever', 'Cosy', 'Swift',
+                        'Kind', 'Bold', 'Shy', 'Merry']
+        && parts[1] in ['Owl', 'Cat', 'Fox', 'Panda', 'Tiger', 'Koala', 'Penguin',
+                        'Rabbit', 'Turtle', 'Bear', 'Deer', 'Dolphin', 'Hedgehog',
+                        'Otter', 'Sloth', 'Parrot'];
+    }
+
+    // Same ids as lib/core/topics.dart.
+    function validTopic(topic) {
+      return topic in ['confession', 'ask', 'news', 'life', 'lost', 'events', 'food'];
+    }
+
+    function validText(text, min) {
+      return text is string && text.size() >= min && text.size() <= 1000;
+    }
+
+    // ---- private account: admin flag and saved posts ----
+
+    match /users/{uid} {
+      allow read: if isMe(uid) || isAdmin();
+      allow create: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['isAdmin', 'savedPosts', 'createdAt'])
+        && request.resource.data.isAdmin == false
+        && request.resource.data.savedPosts == [];
+      allow update: if
+        // You can save and unsave posts, and nothing else.
+        (isMe(uid) && onlyChanged(['savedPosts'])
+          && request.resource.data.savedPosts is list
+          && request.resource.data.savedPosts.size() <= 300)
+        // Admins can grant or remove admin rights.
+        || (isAdmin() && onlyChanged(['isAdmin'])
+          && request.resource.data.isAdmin is bool);
+      allow delete: if false;
+    }
+
+    // ---- public profile: just the random nickname, set once ----
+
+    match /profiles/{uid} {
+      allow read: if signedIn();
+      allow create: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['nickname', 'createdAt'])
+        && request.resource.data.nickname is string
+        && validNickname(request.resource.data.nickname);
+      allow update, delete: if false;
+    }
+
+    // ---- posts ----
+
+    match /posts/{postId} {
+      // Approved posts are public; pending and hidden ones only to the author and admins.
+      allow read: if signedIn()
+        && (resource.data.status == 'approved'
+            || resource.data.authorId == request.auth.uid
+            || isAdmin());
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'topic',
+             'text', 'image', 'keywords', 'status', 'likedBy', 'replyCount',
+             'bestReplyId', 'createdAt'])
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.authorName == myNickname()
+        && validTopic(request.resource.data.topic)
+        && validText(request.resource.data.text, 0)
+        && (request.resource.data.image == null
+            || (request.resource.data.image is string
+                && request.resource.data.image.size() < 900000))
+        && (request.resource.data.text.size() > 0 || request.resource.data.image != null)
+        // Text posts go live; posts with a photo wait for a moderator.
+        && ((request.resource.data.image == null && request.resource.data.status == 'approved')
+            || (request.resource.data.image != null && request.resource.data.status == 'pending'))
+        && request.resource.data.keywords is list
+        && request.resource.data.keywords.size() <= 60
+        && request.resource.data.likedBy == []
+        && request.resource.data.replyCount == 0
+        && request.resource.data.bestReplyId == null
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if signedIn() && (
+        // Like or unlike: only your own id is added or removed.
+        (resource.data.status == 'approved'
+          && onlyChanged(['likedBy'])
+          && request.resource.data.likedBy.toSet()
+               .difference(resource.data.likedBy.toSet())
+               .union(resource.data.likedBy.toSet()
+                 .difference(request.resource.data.likedBy.toSet()))
+               .hasOnly([request.auth.uid])
+          && request.resource.data.likedBy.size() == request.resource.data.likedBy.toSet().size())
+        // Reply counter moves by one (written together with the reply).
+        || (resource.data.status == 'approved'
+          && onlyChanged(['replyCount', 'bestReplyId'])
+          && (request.resource.data.replyCount == resource.data.replyCount + 1
+              || request.resource.data.replyCount == resource.data.replyCount - 1)
+          // The best answer can only be cleared if that reply is being deleted.
+          && (request.resource.data.bestReplyId == resource.data.bestReplyId
+              || (request.resource.data.bestReplyId == null
+                  && !existsAfter(/databases/$(database)/documents/posts/$(postId)/replies/$(resource.data.bestReplyId)))))
+        // The asker of a Q&A post picks (or clears) the best answer.
+        || (resource.data.authorId == request.auth.uid
+          && resource.data.topic == 'ask'
+          && onlyChanged(['bestReplyId'])
+          && (request.resource.data.bestReplyId == null
+              || exists(/databases/$(database)/documents/posts/$(postId)/replies/$(request.resource.data.bestReplyId))))
+        // Moderators approve or hide posts.
+        || (isAdmin()
+          && onlyChanged(['status'])
+          && request.resource.data.status in ['approved', 'pending', 'removed'])
+      );
+
+      allow delete: if signedIn()
+        && (resource.data.authorId == request.auth.uid || isAdmin());
+
+      // ---- replies / answers ----
+
+      match /replies/{replyId} {
+        function post() {
+          return get(/databases/$(database)/documents/posts/$(postId)).data;
+        }
+
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'text', 'createdAt'])
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName == myNickname()
+          && validText(request.resource.data.text, 1)
+          && request.resource.data.createdAt == request.time
+          && post().status == 'approved';
+        // The reply's author, the post's author, or a moderator.
+        allow delete: if signedIn()
+          && (resource.data.authorId == request.auth.uid
+              || post().authorId == request.auth.uid
+              || isAdmin());
+        allow update: if false;
+      }
+    }
+
+    // ---- reports: anyone can file one, only moderators can see them ----
+
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['postId', 'reporterId', 'reason', 'status', 'createdAt'])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.postId is string
+        && request.resource.data.reason in ['self_harm', 'hate', 'attack', 'privacy', 'spam', 'other']
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin()
+        && onlyChanged(['status'])
+        && request.resource.data.status in ['open', 'resolved'];
+    }
+
+    // Everything else is closed.
   }
 }
