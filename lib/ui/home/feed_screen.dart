@@ -37,6 +37,7 @@ class _FeedScreenState extends State<FeedScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        centerTitle: true,
         title: const UnivoWordmark(size: 26),
         actions: [
           PopupMenuButton<FeedSort>(
