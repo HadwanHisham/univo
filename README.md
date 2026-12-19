@@ -28,7 +28,17 @@ Univo's rebuild (new design, code and security rules) is by Hadwan.
 ## Features
 
 - **Topics:** Confession, Q&A, Campus news, Cats & life, Lost & found, Events and Food. You can
-  filter the feed by topic and sort it by latest or most liked.
+  filter the feed by topic and sort it by latest, **hot this week** (the liveliest posts of the
+  last 7 days) or most liked.
+- **IIUM places:** tag a post with a kulliyyah (KICT, KENMS, AIKOL…) or a mahallah, then tap the
+  tag or browse from Search to see everything about that place.
+- **Polls:** add 2 to 4 options to a post. Votes are anonymous: everyone sees the totals, and only
+  you can see what you picked.
+- **Replies to replies:** answer a specific reply. It sits under it with an *@nickname*, one level
+  deep so threads stay easy to read.
+- **Activity:** a bell shows "Kind Panda 18 replied to your post", "… picked your answer as the
+  best" and "… and 4 others liked your post", with a count of new items. In-app only, so no paid
+  plan or server code is needed.
 - **Q&A:** replies on a question are answers. The asker can mark one as the **best answer**; it is
   pinned to the top and the question shows *Answered*.
 - **Anonymous by design:** each account gets a random nickname with an animal avatar. Other users
@@ -50,7 +60,9 @@ Univo's rebuild (new design, code and security rules) is by Hadwan.
 |---|---|---|
 | `profiles/{uid}` | Signed-in users | The nickname only |
 | `users/{uid}` | The owner and moderators | Moderator flag and saved posts. No email is stored |
-| `posts`, `posts/{id}/replies` | Signed-in users (approved posts only) | Nickname, topic, text, optional photo, likes |
+| `posts`, `posts/{id}/replies` | Signed-in users (approved posts only) | Nickname, topic, text, optional photo, place tag, poll totals, likes |
+| `posts/{id}/votes/{uid}` | The voter only | Which poll option you picked |
+| `users/{uid}/activity` | The owner only | Your Activity notes (who replied, liked or picked your answer) |
 | `reports` | Moderators | Post id, reason, status |
 
 The email lives only in Firebase Authentication. [`firestore.rules`](firestore.rules) enforces this
@@ -62,10 +74,16 @@ on the server, so a modified app can't get around it. For example:
 - A like only adds or removes your own id. Reply counts change by exactly one, together with the
   reply itself.
 - Only the asker can choose the best answer, and it must be a reply that exists.
+- A poll vote is one per person and final, and it raises exactly one option by one, written
+  together with your private vote.
+- A reply to a reply must name the real author of the reply it answers.
+- There is no server code, so the person who acts writes the Activity note. The rules check that
+  the reply, like or best answer it describes really exists and was made by the writer, so nobody
+  can fake one.
 - Users can't make themselves moderators, and only moderators can change a post's status or read
   reports.
 
-[`tool/rules_check.py`](tool/rules_check.py) tests the rules with 62 allowed and denied cases
+[`tool/rules_check.py`](tool/rules_check.py) tests the rules with 104 allowed and denied cases
 against the local emulators.
 
 ## Built with

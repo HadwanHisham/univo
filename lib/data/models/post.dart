@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../core/places.dart';
 import '../../core/topics.dart';
 
 abstract final class PostStatus {
@@ -28,6 +29,9 @@ class Post {
     required this.likedBy,
     required this.replyCount,
     required this.bestReplyId,
+    this.place,
+    this.poll,
+    this.pollVotes = const [],
   });
 
   final String id;
@@ -47,6 +51,24 @@ class Post {
 
   /// For Q&A posts: the reply the asker marked as the best answer.
   final String? bestReplyId;
+
+  /// Optional kulliyyah or mahallah tag (an id from [Places]).
+  final String? place;
+
+  /// Poll options (2 to 4), or null when the post has no poll.
+  final List<String>? poll;
+
+  /// Votes per option, same order as [poll]. Who voted for what is private:
+  /// each vote is stored where only its voter can read it.
+  final List<int> pollVotes;
+
+  bool get hasPoll => poll != null;
+  int get totalVotes => pollVotes.fold(0, (total, n) => total + n);
+  Place? get placeTag => Places.byId(place);
+
+  /// How lively a post is, for "Hot this week": replies count double
+  /// (a conversation beats a tap), poll votes count half.
+  double get hotScore => likeCount + 2 * replyCount + totalVotes / 2;
 
   int get likeCount => likedBy.length;
   bool isLikedBy(String uid) => likedBy.contains(uid);
@@ -71,7 +93,19 @@ class Post {
       likedBy: List<String>.from(d['likedBy'] as List? ?? const []),
       replyCount: (d['replyCount'] as num?)?.toInt() ?? 0,
       bestReplyId: d['bestReplyId'] as String?,
+      place: d['place'] as String?,
+      poll: (d['poll'] as List?)?.cast<String>(),
+      pollVotes: _votes(d['pollVotes'], (d['poll'] as List?)?.length ?? 0),
     );
+  }
+
+  /// Firestore keeps votes as a map {"0": 3, "1": 5} so each vote can be a
+  /// simple increment. Turns it into a list in option order.
+  static List<int> _votes(Object? raw, int options) {
+    final map = raw is Map ? raw : const {};
+    return [
+      for (var i = 0; i < options; i++) (map['$i'] as num?)?.toInt() ?? 0,
+    ];
   }
 
   /// Lower-case words used for search (array-contains queries).

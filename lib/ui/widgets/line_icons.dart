@@ -11,7 +11,8 @@ enum LineGlyph {
   search,
   compose,
   person,
-  shield
+  shield,
+  bell
 }
 
 /// Univo's icon set: thin, rounded outlines drawn on a 24 × 24 grid, so every
@@ -98,6 +99,14 @@ class _LineIconPainter extends CustomPainter {
           canvas.drawCircle(const Offset(12, 8), 3.9, line);
           canvas.drawPath(_body(), line);
         }
+      case LineGlyph.bell:
+        if (filled) canvas.drawPath(_bell(), fill);
+        canvas.drawPath(_bell(), line);
+        canvas.drawPath(
+            Path()
+              ..moveTo(10, 20.6)
+              ..quadraticBezierTo(12, 22.4, 14, 20.6),
+            line);
       default:
         final path = switch (glyph) {
           LineGlyph.heart => _heart(),
@@ -160,6 +169,16 @@ class _LineIconPainter extends CustomPainter {
     ..moveTo(4.6, 20.2)
     ..cubicTo(5.4, 16.4, 8.4, 14.2, 12, 14.2)
     ..cubicTo(15.6, 14.2, 18.6, 16.4, 19.4, 20.2);
+
+  static Path _bell() => Path()
+    ..moveTo(6.2, 16.6)
+    ..lineTo(6.2, 10.8)
+    ..cubicTo(6.2, 7.3, 8.8, 4.6, 12, 4.6)
+    ..cubicTo(15.2, 4.6, 17.8, 7.3, 17.8, 10.8)
+    ..lineTo(17.8, 16.6)
+    ..lineTo(19.4, 18.2)
+    ..lineTo(4.6, 18.2)
+    ..close();
 
   static Path _shield() => Path()
     ..moveTo(12, 3.5)

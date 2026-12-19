@@ -2,8 +2,22 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/post.dart';
 import '../models/reply.dart';
+import 'activity_repository.dart';
 
-enum FeedSort { latest, top }
+enum FeedSort {
+  latest('Latest'),
+  hot('Hot this week'),
+  top('Most liked');
+
+  const FeedSort(this.label);
+  final String label;
+}
+
+/// Orders posts for "Hot this week": liveliest first, newest breaks ties.
+List<Post> sortHot(List<Post> posts) => [...posts]..sort((a, b) {
+    final byScore = b.hotScore.compareTo(a.hotScore);
+    return byScore != 0 ? byScore : b.createdAt.compareTo(a.createdAt);
+  });
 
 class PostRepository {
   PostRepository._();
@@ -16,28 +30,44 @@ class PostRepository {
       _db.collection('posts');
   CollectionReference<Map<String, dynamic>> _replies(String postId) =>
       _posts.doc(postId).collection('replies');
+  DocumentReference<Map<String, dynamic>> _vote(String postId, String uid) =>
+      _posts.doc(postId).collection('votes').doc(uid);
 
   List<Post> _toPosts(QuerySnapshot<Map<String, dynamic>> snap) =>
       snap.docs.map(Post.fromDoc).toList();
 
   // ---- Reading ----
 
-  /// Approved posts, newest first, optionally for one topic.
-  /// "Top" re-orders the most recent posts by likes.
-  Stream<List<Post>> feed({String? topic, FeedSort sort = FeedSort.latest}) {
+  /// Approved posts, newest first, optionally for one topic or one
+  /// kulliyyah/mahallah. "Most liked" re-orders the most recent posts by
+  /// likes; "Hot this week" takes the last 7 days and puts the liveliest
+  /// first.
+  Stream<List<Post>> feed({
+    String? topic,
+    String? place,
+    FeedSort sort = FeedSort.latest,
+  }) {
     Query<Map<String, dynamic>> query =
         _posts.where('status', isEqualTo: PostStatus.approved);
     if (topic != null) query = query.where('topic', isEqualTo: topic);
+    if (place != null) query = query.where('place', isEqualTo: place);
+    if (sort == FeedSort.hot) {
+      final weekAgo = DateTime.now().subtract(const Duration(days: 7));
+      query = query.where('createdAt',
+          isGreaterThanOrEqualTo: Timestamp.fromDate(weekAgo));
+    }
     return query
         .orderBy('createdAt', descending: true)
         .limit(_pageSize)
         .snapshots()
         .map((snap) {
       final posts = _toPosts(snap);
-      if (sort == FeedSort.top) {
-        posts.sort((a, b) => b.likeCount.compareTo(a.likeCount));
-      }
-      return posts;
+      return switch (sort) {
+        FeedSort.latest => posts,
+        FeedSort.hot => sortHot(posts),
+        FeedSort.top => posts
+          ..sort((a, b) => b.likeCount.compareTo(a.likeCount)),
+      };
     });
   }
 
@@ -81,6 +111,8 @@ class PostRepository {
     required String topic,
     required String text,
     String? image,
+    String? place,
+    List<String>? poll,
   }) =>
       _posts.add({
         'authorId': authorId,
@@ -93,15 +125,49 @@ class PostRepository {
         'likedBy': <String>[],
         'replyCount': 0,
         'bestReplyId': null,
+        'place': place,
+        'poll': poll,
+        'pollVotes': poll == null
+            ? null
+            : {for (var i = 0; i < poll.length; i++) '$i': 0},
         'createdAt': FieldValue.serverTimestamp(),
       });
 
-  Future<void> setLiked(String postId, String uid, bool liked) =>
-      _posts.doc(postId).update({
-        'likedBy': liked
-            ? FieldValue.arrayUnion([uid])
-            : FieldValue.arrayRemove([uid]),
+  /// Likes or unlikes. A new like also drops a note in the author's inbox.
+  Future<void> setLiked(Post post,
+      {required String uid, required String nickname, required bool liked}) {
+    final done = _posts.doc(post.id).update({
+      'likedBy':
+          liked ? FieldValue.arrayUnion([uid]) : FieldValue.arrayRemove([uid]),
+    });
+    if (liked) {
+      ActivityRepository.instance
+          .liked(post: post, uid: uid, nickname: nickname);
+    }
+    return done;
+  }
+
+  // ---- Polls ----
+
+  /// Which option [uid] picked (0-based), or null if they haven't voted.
+  /// Only the voter can read this.
+  Stream<int?> myVote(String postId, String uid) => _vote(postId, uid)
+      .snapshots()
+      .map((d) => (d.data()?['option'] as num?)?.toInt());
+
+  /// One vote per person, final. The private vote and the public count are
+  /// written together; the rules check they match.
+  Future<void> vote(String postId, String uid, int option) {
+    final batch = _db.batch()
+      ..set(_vote(postId, uid), {
+        'option': option,
+        'createdAt': FieldValue.serverTimestamp(),
+      })
+      ..update(_posts.doc(postId), {
+        'pollVotes.$option': FieldValue.increment(1),
       });
+    return batch.commit();
+  }
 
   /// Deletes a post and its replies.
   Future<void> delete(String postId) async {
@@ -121,21 +187,42 @@ class PostRepository {
       .snapshots()
       .map((snap) => snap.docs.map(Reply.fromDoc).toList());
 
+  /// Adds a reply to [post], or (with [replyTo]) to one of its replies.
+  /// Tells the people it concerns through their Activity inbox.
   Future<void> addReply({
-    required String postId,
+    required Post post,
     required String authorId,
     required String authorName,
     required String text,
+    Reply? replyTo,
   }) {
+    final ref = _replies(post.id).doc();
+    final reply = Reply(
+      id: ref.id,
+      authorId: authorId,
+      authorName: authorName,
+      text: text,
+      createdAt: DateTime.now(),
+      parentId: replyTo?.threadId,
+      replyToId: replyTo?.id,
+      replyToName: replyTo?.authorName,
+    );
     final batch = _db.batch()
-      ..set(_replies(postId).doc(), {
+      ..set(ref, {
         'authorId': authorId,
         'authorName': authorName,
         'text': text,
+        'parentId': reply.parentId,
+        'replyToId': reply.replyToId,
+        'replyToName': reply.replyToName,
         'createdAt': FieldValue.serverTimestamp(),
       })
-      ..update(_posts.doc(postId), {'replyCount': FieldValue.increment(1)});
-    return batch.commit();
+      ..update(_posts.doc(post.id), {'replyCount': FieldValue.increment(1)});
+    final done = batch.commit();
+    // Queued after the reply, so the rules can already see it.
+    ActivityRepository.instance
+        .replied(post: post, reply: reply, replyToAuthorId: replyTo?.authorId);
+    return done;
   }
 
   Future<void> deleteReply(Post post, String replyId) {
@@ -149,6 +236,14 @@ class PostRepository {
   }
 
   /// Q&A only: the asker marks (or clears, with null) the best answer.
-  Future<void> setBestReply(String postId, String? replyId) =>
-      _posts.doc(postId).update({'bestReplyId': replyId});
+  /// Picking one tells its author.
+  Future<void> setBestReply(Post post, Reply? reply,
+      {required String askerName}) {
+    final done = _posts.doc(post.id).update({'bestReplyId': reply?.id});
+    if (reply != null) {
+      ActivityRepository.instance
+          .pickedBest(post: post, reply: reply, askerName: askerName);
+    }
+    return done;
+  }
 }

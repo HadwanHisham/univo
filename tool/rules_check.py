@@ -48,6 +48,8 @@ def value(v):
         return {"stringValue": v}
     if isinstance(v, list):
         return {"arrayValue": {"values": [value(x) for x in v]} if v else {}}
+    if isinstance(v, dict):
+        return {"mapValue": {"fields": {k: value(x) for k, x in v.items()}}}
     raise TypeError(v)
 
 
@@ -65,6 +67,12 @@ def create(path, data, stamp=True):
     if stamp:
         w["updateTransforms"] = [{"fieldPath": "createdAt", "setToServerValue": "REQUEST_TIME"}]
     return w
+
+
+def put(path, data):
+    """Create or overwrite, with no precondition (so the rules decide)."""
+    return {"update": {"name": name(path), "fields": fields(data)},
+            "updateTransforms": [{"fieldPath": "createdAt", "setToServerValue": "REQUEST_TIME"}]}
 
 
 def update(path, data, increment=None):
@@ -217,6 +225,108 @@ def main():
     expect(False, "bob sees the hidden post", read(b, "posts/text1"))
     expect(True, "moderator makes bob a moderator", commit(m, update(f"users/{bob}", {"isAdmin": True})))
     expect(True, "moderator removes bob again", commit(m, update(f"users/{bob}", {"isAdmin": False})))
+
+    print("Kulliyyah and mahallah tags")
+    expect(True, "post tagged KICT", commit(a, create("posts/kict1", {**post(alice, "Quiet Owl 27"), "place": "kict"})))
+    expect(True, "post tagged Mahallah Ali", commit(a, create("posts/mali1", {**post(alice, "Quiet Owl 27"), "place": "m_ali"})))
+    expect(False, "unknown place 'mmu'", commit(a, create("posts/bad_place", {**post(alice, "Quiet Owl 27"), "place": "mmu"})))
+
+    print("Polls")
+    poll = {**post(alice, "Quiet Owl 27", topic="news", text="Is the library aircon too cold?"),
+            "poll": ["Yes", "No", "Bring a jacket"], "pollVotes": {"0": 0, "1": 0, "2": 0}}
+    expect(True, "alice posts a poll", commit(a, create("posts/poll1", poll)))
+    expect(False, "poll that starts with votes",
+           commit(a, create("posts/poll_bad1", {**poll, "pollVotes": {"0": 9, "1": 0, "2": 0}})))
+    expect(False, "poll with 5 options",
+           commit(a, create("posts/poll_bad2", {**poll, "poll": ["a", "b", "c", "d", "e"],
+                                                "pollVotes": {"0": 0, "1": 0, "2": 0, "3": 0, "4": 0}})))
+    expect(False, "poll with no question",
+           commit(a, create("posts/poll_bad3", {**poll, "text": "", "keywords": []})))
+    expect(False, "poll with an empty option",
+           commit(a, create("posts/poll_bad4", {**poll, "poll": ["Yes", "", "Maybe"]})))
+    expect(True, "bob votes 'No' (private vote + count +1)",
+           commit(b, create(f"posts/poll1/votes/{bob}", {"option": 1}),
+                  update("posts/poll1", {}, increment={"pollVotes.`1`": 1})))
+    expect(False, "bob votes again",
+           commit(b, put(f"posts/poll1/votes/{bob}", {"option": 0}),
+                  update("posts/poll1", {}, increment={"pollVotes.`0`": 1})))
+    expect(False, "mod bumps the count without a vote", commit(m, update("posts/poll1", {}, increment={"pollVotes.`0`": 1})))
+    expect(False, "mod votes once but adds 2",
+           commit(m, create(f"posts/poll1/votes/{mod}", {"option": 0}),
+                  update("posts/poll1", {}, increment={"pollVotes.`0`": 2})))
+    expect(False, "mod votes 'Yes' but bumps 'No'",
+           commit(m, create(f"posts/poll1/votes/{mod}", {"option": 0}),
+                  update("posts/poll1", {}, increment={"pollVotes.`1`": 1})))
+    expect(False, "mod votes for option 7",
+           commit(m, create(f"posts/poll1/votes/{mod}", {"option": 7}),
+                  update("posts/poll1", {}, increment={"pollVotes.`7`": 1})))
+    expect(False, "mod casts bob's vote",
+           commit(m, create(f"posts/poll1/votes/{bob}x", {"option": 0}),
+                  update("posts/poll1", {}, increment={"pollVotes.`0`": 1})))
+    expect(True, "bob sees his own vote", read(b, f"posts/poll1/votes/{bob}"))
+    expect(False, "alice sees what bob voted", read(a, f"posts/poll1/votes/{bob}"))
+
+    print("Replies to replies")
+    expect(True, "alice posts", commit(a, create("posts/t2", post(alice, "Quiet Owl 27", text="study spots?"))))
+
+    def reply(author, nick, text, parent=None, target=None, target_name=None):
+        return {"authorId": author, "authorName": nick, "text": text,
+                "parentId": parent, "replyToId": target, "replyToName": target_name}
+
+    def add_reply(tok, rid, data):
+        return commit(tok, create(f"posts/t2/replies/{rid}", data), update("posts/t2", {}, increment={"replyCount": 1}))
+
+    expect(True, "bob replies (top level)", add_reply(b, "r1", reply(bob, "Brave Fox 42", "Library L3")))
+    expect(True, "mod replies to bob's reply",
+           add_reply(m, "r2", reply(mod, "Calm Panda 11", "L3 is packed", "r1", "r1", "Brave Fox 42")))
+    expect(True, "alice replies to mod's reply (same thread)",
+           add_reply(a, "r3", reply(alice, "Quiet Owl 27", "try L4", "r1", "r2", "Calm Panda 11")))
+    expect(False, "a third level (parent is itself a reply to a reply)",
+           add_reply(b, "r4", reply(bob, "Brave Fox 42", "deep", "r2", "r2", "Calm Panda 11")))
+    expect(False, "reply naming the wrong person",
+           add_reply(b, "r5", reply(bob, "Brave Fox 42", "hi", "r1", "r1", "Quiet Owl 27")))
+    expect(False, "reply to a reply that doesn't exist",
+           add_reply(b, "r6", reply(bob, "Brave Fox 42", "hi", "nope", "nope", "Brave Fox 42")))
+
+    print("Activity inbox")
+
+    def note(kind, actor, nick, post_id, reply_id, snippet="hi", count=1):
+        return {"type": kind, "postId": post_id, "replyId": reply_id, "actorId": actor,
+                "actorName": nick, "snippet": snippet, "count": count, "read": False}
+
+    expect(True, "bob tells alice he replied to her post",
+           commit(b, create(f"users/{alice}/activity/r_r1", note("reply", bob, "Brave Fox 42", "t2", "r1"))))
+    expect(False, "bob claims mod's reply as his",
+           commit(b, create(f"users/{alice}/activity/r_r2", note("reply", bob, "Brave Fox 42", "t2", "r2"))))
+    expect(False, "note signed with someone else's nickname",
+           commit(b, create(f"users/{alice}/activity/r_r1x", note("reply", bob, "Calm Panda 11", "t2", "r1"))))
+    expect(False, "note to yourself",
+           commit(a, create(f"users/{alice}/activity/r_r3", note("reply", alice, "Quiet Owl 27", "t2", "r3"))))
+    expect(True, "mod tells bob he replied to his reply",
+           commit(m, create(f"users/{bob}/activity/r_r2", note("replyToReply", mod, "Calm Panda 11", "t2", "r2"))))
+    expect(False, "mod tells alice he replied to her reply (he didn't)",
+           commit(m, create(f"users/{alice}/activity/r_r2", note("replyToReply", mod, "Calm Panda 11", "t2", "r2"))))
+    expect(False, "bob reads alice's inbox", read(b, f"users/{alice}/activity/r_r1"))
+    expect(True, "alice reads her inbox", read(a, f"users/{alice}/activity/r_r1"))
+    expect(True, "alice marks a note read", commit(a, update(f"users/{alice}/activity/r_r1", {"read": True})))
+    expect(False, "alice rewrites a note", commit(a, update(f"users/{alice}/activity/r_r1", {"snippet": "edited"})))
+    expect(True, "bob likes alice's post", commit(b, update("posts/t2", {"likedBy": [bob]})))
+    expect(True, "bob tells alice (1 like)",
+           commit(b, put(f"users/{alice}/activity/l_t2", note("like", bob, "Brave Fox 42", "t2", None))))
+    expect(False, "bob says 5 people liked it",
+           commit(b, put(f"users/{alice}/activity/l_t2", note("like", bob, "Brave Fox 42", "t2", None, count=5))))
+    expect(False, "mod sends a like note without liking",
+           commit(m, put(f"users/{alice}/activity/l_t2", note("like", mod, "Calm Panda 11", "t2", None))))
+    expect(True, "alice asks", commit(a, create("posts/q2", post(alice, "Quiet Owl 27", topic="ask", text="best cafe?"))))
+    assert commit(b, create("posts/q2/replies/a1", reply(bob, "Brave Fox 42", "KICT cafe")),
+                  update("posts/q2", {}, increment={"replyCount": 1})) == 200
+    expect(False, "best-answer note before it was picked",
+           commit(a, create(f"users/{bob}/activity/b_q2", note("best", alice, "Quiet Owl 27", "q2", "a1"))))
+    assert commit(a, update("posts/q2", {"bestReplyId": "a1"})) == 200
+    expect(True, "alice tells bob his answer was picked",
+           commit(a, create(f"users/{bob}/activity/b_q2", note("best", alice, "Quiet Owl 27", "q2", "a1"))))
+    expect(False, "mod sends a best-answer note on alice's question",
+           commit(m, put(f"users/{bob}/activity/b_q2", note("best", mod, "Calm Panda 11", "q2", "a1"))))
 
     print("Deleting")
     expect(False, "bob deletes alice's post", commit(b, delete("posts/q1")))

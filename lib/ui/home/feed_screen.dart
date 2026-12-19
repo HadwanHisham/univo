@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import '../../core/topics.dart';
 import '../../data/models/post.dart';
 import '../../data/repositories/post_repository.dart';
+import '../activity/activity_screen.dart';
 import '../widgets/post_list.dart';
 import '../widgets/motion.dart';
 import '../widgets/states.dart';
 import '../widgets/univo_logo.dart';
 
-/// Home: every approved post, filterable by topic, sorted by latest or top.
+/// Home: every approved post, filterable by topic; sorted by latest, hot
+/// this week, or most liked. The bell opens your Activity.
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key});
 
@@ -38,6 +40,7 @@ class _FeedScreenState extends State<FeedScreen> {
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
+        leading: const ActivityBell(),
         title: const UnivoWordmark(size: 26),
         actions: [
           PopupMenuButton<FeedSort>(
@@ -45,9 +48,20 @@ class _FeedScreenState extends State<FeedScreen> {
             initialValue: _sort,
             icon: const Icon(Icons.tune_rounded),
             onSelected: (sort) => _update(sort: sort),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: FeedSort.latest, child: Text('Latest')),
-              PopupMenuItem(value: FeedSort.top, child: Text('Most liked')),
+            itemBuilder: (_) => [
+              for (final sort in FeedSort.values)
+                PopupMenuItem(
+                  value: sort,
+                  child: Row(
+                    children: [
+                      Icon(_sortIcon(sort), size: 20),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(sort.label)),
+                      if (sort == _sort)
+                        const Icon(Icons.check_rounded, size: 18),
+                    ],
+                  ),
+                ),
             ],
           ),
         ],
@@ -66,18 +80,61 @@ class _FeedScreenState extends State<FeedScreen> {
               builder: (context, snapshot) {
                 if (snapshot.hasError) return ErrorState(snapshot.error);
                 if (!snapshot.hasData) return const PostSkeletonList();
+                final topic = _topic == null ? null : Topics.byId(_topic!);
                 return PostListView(
                   posts: snapshot.data!,
+                  header: _sort == FeedSort.latest ? null : _SortNote(_sort),
                   empty: EmptyState(
-                    icon: Icons.forum_outlined,
-                    title: _topic == null
-                        ? 'Nothing here yet'
-                        : 'No ${Topics.byId(_topic!).label} posts yet',
+                    icon: _sort == FeedSort.hot
+                        ? Icons.local_fire_department_outlined
+                        : Icons.forum_outlined,
+                    title: _sort == FeedSort.hot
+                        ? 'Nothing${topic == null ? '' : ' in ${topic.label}'} this week yet'
+                        : topic == null
+                            ? 'Nothing here yet'
+                            : 'No ${topic.label} posts yet',
                     message: 'Be the first to post. Tap + below.',
                   ),
                 );
               },
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+IconData _sortIcon(FeedSort sort) => switch (sort) {
+      FeedSort.latest => Icons.schedule_rounded,
+      FeedSort.hot => Icons.local_fire_department_outlined,
+      FeedSort.top => Icons.favorite_border_rounded,
+    };
+
+/// A line above the list saying how it is sorted, when not by latest.
+class _SortNote extends StatelessWidget {
+  const _SortNote(this.sort);
+  final FeedSort sort;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = switch (sort) {
+      FeedSort.hot => 'Hot this week: the liveliest posts of the last 7 days',
+      _ => 'Most liked recent posts',
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+      child: Row(
+        children: [
+          Icon(_sortIcon(sort), size: 17, color: scheme.primary),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(text,
+                style: TextStyle(
+                    color: scheme.primary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600)),
           ),
         ],
       ),

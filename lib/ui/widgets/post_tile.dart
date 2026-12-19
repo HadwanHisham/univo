@@ -12,9 +12,11 @@ import '../../data/repositories/user_repository.dart';
 import '../post/full_image_screen.dart';
 import '../post/post_menu.dart';
 import '../post/post_screen.dart';
+import '../search/place_screen.dart';
 import 'line_icons.dart';
 import 'motion.dart';
 import 'nickname_avatar.dart';
+import 'poll_view.dart';
 import 'states.dart';
 
 /// One post in a Threads-style list: avatar, nickname, text, photo, actions.
@@ -60,6 +62,10 @@ class PostTile extends StatelessWidget {
                     const SizedBox(height: 10),
                     _Photo(post: post, doubleTapToLike: !inThread),
                   ],
+                  if (post.hasPoll) ...[
+                    const SizedBox(height: 10),
+                    PollView(post: post),
+                  ],
                   _Badges(post: post),
                   _Actions(post: post),
                 ],
@@ -81,12 +87,14 @@ class PostTile extends StatelessWidget {
 
 /// Likes or unlikes [post] for the signed-in user, with a light tap feel.
 void _setLike(BuildContext context, Post post, bool like) {
-  final uid = context.read<Session>().uid;
+  final session = context.read<Session>();
+  final uid = session.uid;
   if (!post.isApproved || post.isLikedBy(uid) == like) return;
   HapticFeedback.lightImpact();
   runGuarded(
     context,
-    () => PostRepository.instance.setLiked(post.id, uid, like),
+    () => PostRepository.instance
+        .setLiked(post, uid: uid, nickname: session.nickname, liked: like),
   );
 }
 
@@ -100,6 +108,12 @@ class _Header extends StatelessWidget {
     final session = context.watch<Session>();
     final muted = TextStyle(color: scheme.onSurfaceVariant, fontSize: 13.5);
     final topic = Topics.byId(post.topic);
+    final place = post.placeTag;
+    final tagStyle = TextStyle(
+      color: scheme.primary,
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -128,14 +142,33 @@ class _Header extends StatelessWidget {
           children: [
             Icon(topic.icon, size: 14, color: scheme.primary),
             const SizedBox(width: 4),
-            Text(
-              topic.label,
-              style: TextStyle(
-                color: scheme.primary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
+            Text(topic.label, style: tagStyle),
+            if (place != null)
+              Flexible(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => PlaceScreen.open(context, place),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('  ·  ', style: muted),
+                        Icon(Icons.place_outlined,
+                            size: 14, color: scheme.secondary),
+                        const SizedBox(width: 2),
+                        Flexible(
+                          child: Text(
+                            place.short,
+                            overflow: TextOverflow.ellipsis,
+                            style: tagStyle.copyWith(color: scheme.secondary),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
           ],
         ),
       ],

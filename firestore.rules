@@ -60,6 +60,94 @@ service cloud.firestore {
       return text is string && text.size() >= min && text.size() <= 1000;
     }
 
+    // Same ids as lib/core/places.dart (kulliyyahs, then mahallahs).
+    function validPlace(place) {
+      return place == null
+        || place in ['kict', 'kenms', 'aikol', 'kirkhs', 'koe', 'kaed',
+                   'koed', 'klm', 'kos', 'kom', 'kod', 'kop',
+                   'kon', 'kahs', 'cfs', 'm_ali', 'm_bilal', 'm_faruq',
+                   'm_siddiq', 'm_uthman', 'm_zubair', 'm_aminah', 'm_asiah', 'm_asma',
+                   'm_hafsa', 'm_halimah', 'm_maryam', 'm_nusaibah', 'm_ruqayyah', 'm_safiyyah',
+                   'm_sumayyah'];
+    }
+
+    function validOption(option) {
+      return option is string && option.size() >= 1 && option.size() <= 80;
+    }
+
+    // A poll: 2-4 options, a question (the post text), every count at zero.
+    function validPoll(poll, votes, text) {
+      return (poll == null && votes == null)
+        || (poll is list && poll.size() >= 2 && poll.size() <= 4
+            && validOption(poll[0]) && validOption(poll[1])
+            && (poll.size() < 3 || validOption(poll[2]))
+            && (poll.size() < 4 || validOption(poll[3]))
+            && text.size() > 0
+            && ((poll.size() == 2 && votes == {'0': 0, '1': 0})
+                || (poll.size() == 3 && votes == {'0': 0, '1': 0, '2': 0})
+                || (poll.size() == 4 && votes == {'0': 0, '1': 0, '2': 0, '3': 0})));
+    }
+
+    // Exactly one option's count goes up by one.
+    function oneMoreVote(before, after, option) {
+      return after.diff(before).affectedKeys().hasOnly([option])
+        && after[option] == before[option] + 1;
+    }
+
+    function postAt(postId) {
+      return /databases/$(database)/documents/posts/$(postId);
+    }
+
+    function replyAt(postId, replyId) {
+      return /databases/$(database)/documents/posts/$(postId)/replies/$(replyId);
+    }
+
+    function voteAt(postId, uid) {
+      return /databases/$(database)/documents/posts/$(postId)/votes/$(uid);
+    }
+
+    // A note in someone's Activity inbox must describe something its writer
+    // really did: the reply, best answer or like has to exist.
+    function validNote(uid, itemId, d) {
+      return signedIn()
+        && d.keys().hasOnly(['type', 'postId', 'replyId', 'actorId', 'actorName',
+                             'snippet', 'count', 'read', 'createdAt'])
+        && d.actorId == request.auth.uid
+        && uid != request.auth.uid
+        && d.actorName == myNickname()
+        && d.read == false
+        && d.createdAt == request.time
+        && d.snippet is string && d.snippet.size() <= 140
+        && d.postId is string
+        && d.count is int
+        && (
+          // Someone replied to your post.
+          (d.type == 'reply' && d.count == 1
+            && itemId == 'r_' + d.replyId
+            && get(postAt(d.postId)).data.authorId == uid
+            && get(replyAt(d.postId, d.replyId)).data.authorId == request.auth.uid)
+          // Someone replied to your reply.
+          || (d.type == 'replyToReply' && d.count == 1
+            && itemId == 'r_' + d.replyId
+            && get(replyAt(d.postId, d.replyId)).data.authorId == request.auth.uid
+            && get(replyAt(d.postId, get(replyAt(d.postId, d.replyId)).data.replyToId)).data.authorId == uid)
+          // The asker picked your answer.
+          || (d.type == 'best' && d.count == 1
+            && itemId == 'b_' + d.postId
+            && get(postAt(d.postId)).data.authorId == request.auth.uid
+            && get(postAt(d.postId)).data.bestReplyId == d.replyId
+            && get(replyAt(d.postId, d.replyId)).data.authorId == uid)
+          // Someone liked your post (count can't exceed the real likes).
+          || (d.type == 'like'
+            && itemId == 'l_' + d.postId
+            && d.replyId == null
+            && get(postAt(d.postId)).data.authorId == uid
+            && request.auth.uid in get(postAt(d.postId)).data.likedBy
+            && d.count >= 1
+            && d.count <= get(postAt(d.postId)).data.likedBy.size())
+        );
+    }
+
     // ---- private account: admin flag and saved posts ----
 
     match /users/{uid} {
@@ -77,6 +165,18 @@ service cloud.firestore {
         || (isAdmin() && onlyChanged(['isAdmin'])
           && request.resource.data.isAdmin is bool);
       allow delete: if false;
+
+      // ---- Activity inbox: only you read it; others can only add true notes ----
+
+      match /activity/{itemId} {
+        allow read, delete: if isMe(uid);
+        allow create: if validNote(uid, itemId, request.resource.data);
+        allow update: if
+          // You mark notes as read, and change nothing else.
+          (isMe(uid) && onlyChanged(['read']) && request.resource.data.read == true)
+          // A new like refreshes the one "liked your post" note.
+          || (resource.data.type == 'like' && validNote(uid, itemId, request.resource.data));
+      }
     }
 
     // ---- public profile: just the random nickname, set once ----
@@ -102,11 +202,15 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'topic',
              'text', 'image', 'keywords', 'status', 'likedBy', 'replyCount',
-             'bestReplyId', 'createdAt'])
+             'bestReplyId', 'place', 'poll', 'pollVotes', 'createdAt'])
         && request.resource.data.authorId == request.auth.uid
         && request.resource.data.authorName == myNickname()
         && validTopic(request.resource.data.topic)
         && validText(request.resource.data.text, 0)
+        && validPlace(request.resource.data.get('place', null))
+        && validPoll(request.resource.data.get('poll', null),
+                     request.resource.data.get('pollVotes', null),
+                     request.resource.data.text)
         && (request.resource.data.image == null
             || (request.resource.data.image is string
                 && request.resource.data.image.size() < 900000))
@@ -146,6 +250,15 @@ service cloud.firestore {
           && onlyChanged(['bestReplyId'])
           && (request.resource.data.bestReplyId == null
               || exists(/databases/$(database)/documents/posts/$(postId)/replies/$(request.resource.data.bestReplyId))))
+        // A poll vote: your private vote is written in the same batch, you
+        // haven't voted before, and only that option goes up by one.
+        || (resource.data.status == 'approved'
+          && resource.data.get('poll', null) != null
+          && onlyChanged(['pollVotes'])
+          && !exists(voteAt(postId, request.auth.uid))
+          && existsAfter(voteAt(postId, request.auth.uid))
+          && oneMoreVote(resource.data.pollVotes, request.resource.data.pollVotes,
+               string(getAfter(voteAt(postId, request.auth.uid)).data.option)))
         // Moderators approve or hide posts.
         || (isAdmin()
           && onlyChanged(['status'])
@@ -162,9 +275,27 @@ service cloud.firestore {
           return get(/databases/$(database)/documents/posts/$(postId)).data;
         }
 
+        // A reply to a reply hangs under a top-level reply (parentId), and
+        // replyToName must be the real nickname of the reply it answers.
+        function validThreading(d) {
+          let parent = d.get('parentId', null);
+          let target = d.get('replyToId', null);
+          let name = d.get('replyToName', null);
+          return (parent == null && target == null && name == null)
+            || (parent is string && target is string
+                && exists(replyAt(postId, parent))
+                && get(replyAt(postId, parent)).data.get('parentId', null) == null
+                && exists(replyAt(postId, target))
+                && (target == parent
+                    || get(replyAt(postId, target)).data.get('parentId', null) == parent)
+                && name == get(replyAt(postId, target)).data.authorName);
+        }
+
         allow read: if signedIn();
         allow create: if signedIn()
-          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'text', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'text',
+               'parentId', 'replyToId', 'replyToName', 'createdAt'])
+          && validThreading(request.resource.data)
           && request.resource.data.authorId == request.auth.uid
           && request.resource.data.authorName == myNickname()
           && validText(request.resource.data.text, 1)
@@ -176,6 +307,28 @@ service cloud.firestore {
               || post().authorId == request.auth.uid
               || isAdmin());
         allow update: if false;
+      }
+
+      // ---- poll votes: private to the voter, one each, final ----
+
+      match /votes/{uid} {
+        function post() {
+          return get(postAt(postId)).data;
+        }
+
+        allow read: if isMe(uid);
+        allow create: if isMe(uid)
+          && request.resource.data.keys().hasOnly(['option', 'createdAt'])
+          && request.resource.data.option is int
+          && post().status == 'approved'
+          && post().get('poll', null) != null
+          && request.resource.data.option >= 0
+          && request.resource.data.option < post().poll.size()
+          // The public count goes up in the same batch.
+          && getAfter(postAt(postId)).data.pollVotes[string(request.resource.data.option)]
+               == post().pollVotes[string(request.resource.data.option)] + 1
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
       }
     }
 

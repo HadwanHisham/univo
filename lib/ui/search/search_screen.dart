@@ -9,6 +9,7 @@ import '../post/compose_screen.dart';
 import '../widgets/post_list.dart';
 import '../widgets/motion.dart';
 import '../widgets/states.dart';
+import 'place_screen.dart';
 
 /// Search posts by words, or browse a topic.
 class SearchScreen extends StatefulWidget {
@@ -131,6 +132,12 @@ class _BrowseTopics extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => TopicScreen.open(context, topic),
           ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          child: PlaceChips(
+            onSelected: (place) => PlaceScreen.open(context, place),
+          ),
+        ),
       ],
     );
   }

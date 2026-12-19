@@ -11,8 +11,9 @@ import '../widgets/post_tile.dart';
 import '../widgets/motion.dart';
 import '../widgets/states.dart';
 
-/// A post with its replies. For Q&A posts, replies are answers and the asker
-/// can mark one as the best answer, which is pinned to the top.
+/// A post with its replies. Anyone can reply to a reply (one level deep).
+/// For Q&A posts, replies are answers and the asker can mark one as the best
+/// answer, which is pinned to the top.
 class PostScreen extends StatefulWidget {
   const PostScreen({super.key, required this.postId, this.focusReply = false});
 
@@ -34,6 +35,14 @@ class _PostScreenState extends State<PostScreen> {
   late final _post = _repo.watch(widget.postId);
   late final _replies = _repo.replies(widget.postId);
   final _replyFocus = FocusNode();
+
+  /// The reply being answered, or null when replying to the post itself.
+  Reply? _replyTo;
+
+  void _startReply(Reply reply) {
+    setState(() => _replyTo = reply);
+    _replyFocus.requestFocus();
+  }
 
   @override
   void initState() {
@@ -70,7 +79,12 @@ class _PostScreenState extends State<PostScreen> {
           body = Column(
             children: [
               Expanded(child: _thread(post)),
-              _ReplyBar(post: post, focusNode: _replyFocus),
+              _ReplyBar(
+                post: post,
+                focusNode: _replyFocus,
+                replyTo: _replyTo,
+                onReplyDone: () => setState(() => _replyTo = null),
+              ),
             ],
           );
         }
@@ -88,10 +102,8 @@ class _PostScreenState extends State<PostScreen> {
     return StreamBuilder<List<Reply>>(
       stream: _replies,
       builder: (context, snapshot) {
-        final replies = [...?snapshot.data];
-        // Pin the best answer to the top.
-        final best = replies.indexWhere((r) => r.id == post.bestReplyId);
-        if (best > 0) replies.insert(0, replies.removeAt(best));
+        final replies = snapshot.data ?? const <Reply>[];
+        final threads = buildThreads(replies, bestReplyId: post.bestReplyId);
 
         final count = replies.length;
         final label = switch ((post.isQuestion, count == 1)) {
@@ -138,13 +150,24 @@ class _PostScreenState extends State<PostScreen> {
                                 .colorScheme
                                 .onSurfaceVariant)),
                   ),
-                  for (final reply in replies)
+                  for (final thread in threads) ...[
                     _ReplyTile(
-                      key: ValueKey(reply.id),
+                      key: ValueKey(thread.reply.id),
                       post: post,
-                      reply: reply,
-                      isBest: reply.id == post.bestReplyId,
+                      reply: thread.reply,
+                      isBest: thread.reply.id == post.bestReplyId,
+                      onReply: () => _startReply(thread.reply),
                     ),
+                    for (final child in thread.children)
+                      _ReplyTile(
+                        key: ValueKey(child.id),
+                        post: post,
+                        reply: child,
+                        isBest: false,
+                        nested: true,
+                        onReply: () => _startReply(child),
+                      ),
+                  ],
                 ]),
               ),
           ],
@@ -160,11 +183,17 @@ class _ReplyTile extends StatelessWidget {
     required this.post,
     required this.reply,
     required this.isBest,
+    required this.onReply,
+    this.nested = false,
   });
 
   final Post post;
   final Reply reply;
   final bool isBest;
+  final VoidCallback onReply;
+
+  /// A reply to a reply: indented under its top-level reply.
+  final bool nested;
 
   Future<void> _confirmDelete(BuildContext context) async {
     final ok = await confirmAction(context, title: 'Delete this reply?');
@@ -181,8 +210,10 @@ class _ReplyTile extends StatelessWidget {
     final isAsker = post.isAuthor(session.uid);
     final canDelete =
         reply.authorId == session.uid || isAsker || session.isAdmin;
-    final canMarkBest =
-        post.isQuestion && isAsker && reply.authorId != session.uid;
+    final canMarkBest = post.isQuestion &&
+        isAsker &&
+        reply.authorId != session.uid &&
+        reply.isTopLevel;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 400),
@@ -190,11 +221,11 @@ class _ReplyTile extends StatelessWidget {
       color: isBest
           ? scheme.primaryContainer.withValues(alpha: 0.35)
           : scheme.primaryContainer.withValues(alpha: 0),
-      padding: const EdgeInsets.fromLTRB(16, 12, 4, 8),
+      padding: EdgeInsets.fromLTRB(nested ? 58 : 16, nested ? 6 : 12, 4, 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          NicknameAvatar(reply.authorName, size: 32),
+          NicknameAvatar(reply.authorName, size: nested ? 26 : 32),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -212,7 +243,8 @@ class _ReplyTile extends StatelessWidget {
                                     fontWeight: FontWeight.w600, fontSize: 14)),
                           ),
                           if (reply.authorId == post.authorId)
-                            Text('  asker', style: muted),
+                            Text(post.isQuestion ? '  asker' : '  author',
+                                style: muted),
                           Text('  ·  ${timeAgo(reply.createdAt)}',
                               style: muted),
                         ],
@@ -231,23 +263,51 @@ class _ReplyTile extends StatelessWidget {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(right: 12),
-                  child: Text(reply.text,
-                      style: const TextStyle(fontSize: 15, height: 1.4)),
-                ),
-                if (isBest || canMarkBest)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: _BestAnswerChip(
-                      isBest: isBest,
-                      onTap: canMarkBest
-                          ? () => runGuarded(
-                                context,
-                                () => PostRepository.instance.setBestReply(
-                                    post.id, isBest ? null : reply.id),
-                              )
-                          : null,
-                    ),
+                  child: Text.rich(
+                    TextSpan(children: [
+                      if (reply.replyToName != null)
+                        TextSpan(
+                          text: '@${reply.replyToName} ',
+                          style: TextStyle(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.w600),
+                        ),
+                      TextSpan(text: reply.text),
+                    ]),
+                    style: const TextStyle(fontSize: 15, height: 1.4),
                   ),
+                ),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 14,
+                  children: [
+                    if (post.isApproved)
+                      InkWell(
+                        onTap: onReply,
+                        borderRadius: BorderRadius.circular(20),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Text('Reply',
+                              style: TextStyle(
+                                  color: scheme.onSurfaceVariant,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                      ),
+                    if (isBest || canMarkBest)
+                      _BestAnswerChip(
+                        isBest: isBest,
+                        onTap: canMarkBest
+                            ? () => runGuarded(
+                                  context,
+                                  () => PostRepository.instance.setBestReply(
+                                      post, isBest ? null : reply,
+                                      askerName: session.nickname),
+                                )
+                            : null,
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -299,9 +359,20 @@ class _BestAnswerChip extends StatelessWidget {
 }
 
 class _ReplyBar extends StatefulWidget {
-  const _ReplyBar({required this.post, required this.focusNode});
+  const _ReplyBar({
+    required this.post,
+    required this.focusNode,
+    required this.replyTo,
+    required this.onReplyDone,
+  });
   final Post post;
   final FocusNode focusNode;
+
+  /// The reply being answered, shown as "Replying to …" above the box.
+  final Reply? replyTo;
+
+  /// Called after sending, or when "Replying to" is cancelled.
+  final VoidCallback onReplyDone;
 
   @override
   State<_ReplyBar> createState() => _ReplyBarState();
@@ -324,13 +395,16 @@ class _ReplyBarState extends State<_ReplyBar> {
     // phone's local copy, long before the server confirms it. Clearing first
     // also stops a quick second tap from sending it twice.
     _text.clear();
+    final replyTo = widget.replyTo;
+    widget.onReplyDone();
     final ok = await runGuarded(
       context,
       () => PostRepository.instance.addReply(
-        postId: widget.post.id,
+        post: widget.post,
         authorId: session.uid,
         authorName: session.nickname,
         text: text,
+        replyTo: replyTo,
       ),
       failure: "Couldn't send your reply. Please try again.",
     );
@@ -355,6 +429,7 @@ class _ReplyBarState extends State<_ReplyBar> {
     }
     final session = context.watch<Session>();
     final verb = widget.post.isQuestion ? 'Answer' : 'Reply';
+    final replyTo = widget.replyTo;
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: SafeArea(
@@ -363,47 +438,92 @@ class _ReplyBarState extends State<_ReplyBar> {
           decoration: BoxDecoration(
             border: Border(top: BorderSide(color: scheme.outlineVariant)),
           ),
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: NicknameAvatar(session.nickname, size: 32),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 180),
+                child: replyTo == null
+                    ? const SizedBox(width: double.infinity, height: 4)
+                    : Row(
+                        children: [
+                          Icon(Icons.subdirectory_arrow_right_rounded,
+                              size: 16, color: scheme.onSurfaceVariant),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text.rich(
+                              TextSpan(children: [
+                                const TextSpan(text: 'Replying to '),
+                                TextSpan(
+                                  text: replyTo.authorName,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600),
+                                ),
+                              ]),
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: scheme.onSurfaceVariant, fontSize: 13),
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 18,
+                            tooltip: 'Cancel reply',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: widget.onReplyDone,
+                          ),
+                        ],
+                      ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _text,
-                  focusNode: widget.focusNode,
-                  minLines: 1,
-                  maxLines: 5,
-                  maxLength: 1000,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    hintText: '$verb as ${session.nickname}…',
-                    counterText: '',
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(22),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              ValueListenableBuilder(
-                valueListenable: _text,
-                builder: (context, value, _) => IconButton.filled(
-                  tooltip: 'Send',
-                  onPressed: value.text.trim().isEmpty ? null : _send,
-                  icon: const Icon(Icons.arrow_upward_rounded),
-                ),
-              ),
+              _inputRow(session, verb, replyTo),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _inputRow(Session session, String verb, Reply? replyTo) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: NicknameAvatar(session.nickname, size: 32),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: TextField(
+            controller: _text,
+            focusNode: widget.focusNode,
+            minLines: 1,
+            maxLines: 5,
+            maxLength: 1000,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+              hintText: replyTo != null
+                  ? 'Reply to ${replyTo.authorName}…'
+                  : '$verb as ${session.nickname}…',
+              counterText: '',
+              isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(22),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+        ValueListenableBuilder(
+          valueListenable: _text,
+          builder: (context, value, _) => IconButton.filled(
+            tooltip: 'Send',
+            onPressed: value.text.trim().isEmpty ? null : _send,
+            icon: const Icon(Icons.arrow_upward_rounded),
+          ),
+        ),
+      ],
     );
   }
 }
