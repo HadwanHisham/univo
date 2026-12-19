@@ -54,3 +54,6 @@ macos/Runner/GoogleService-Info.plist
 
 # Editor settings
 .vscode/
+
+# Built APKs to install on a phone (made with flutter build apk); not source
+/apk/

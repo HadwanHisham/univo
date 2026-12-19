@@ -140,6 +140,16 @@ flutter run
 To make the first moderator, set `isAdmin: true` on your own document in the `users` collection in
 the Firebase console. After that, moderators can add others from the Team tab.
 
+### Install on an Android phone
+
+```
+flutter build apk --release --split-per-abi
+```
+
+Copy `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` to your phone (most phones from
+the last several years; `app-armeabi-v7a-release.apk` is for older ones), open it and allow
+installing from that app. A local `apk/` folder for these copies is ignored by git.
+
 ## Checks
 
 ```
