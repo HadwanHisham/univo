@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 abstract final class Brand {
   static const indigo = Color(0xFF5B4FE9);
   static const violet = Color(0xFF9B5CF6);
+
+  /// The heart of a liked post.
+  static const like = Color(0xFFE8466A);
   static const gradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
@@ -48,7 +51,13 @@ ThemeData buildTheme(Brightness brightness) {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: background,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: scheme.primaryContainer,
+      // Selected tabs show a filled icon, so no pill behind it.
+      indicatorColor: Colors.transparent,
+      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? scheme.onSurface
+                : scheme.onSurfaceVariant,
+          )),
       labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
       height: 64,
     ),

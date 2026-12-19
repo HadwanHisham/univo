@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/post_image.dart';
+import '../../core/theme.dart';
 import '../../core/time_ago.dart';
 import '../../core/topics.dart';
 import '../../data/models/post.dart';
@@ -12,6 +13,7 @@ import '../../data/repositories/user_repository.dart';
 import '../post/full_image_screen.dart';
 import '../post/post_menu.dart';
 import '../post/post_screen.dart';
+import 'line_icons.dart';
 import 'nickname_avatar.dart';
 import 'states.dart';
 
@@ -207,8 +209,11 @@ class _Actions extends StatelessWidget {
     return Row(
       children: [
         _ActionButton(
-          icon: liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-          color: liked ? const Color(0xFFE8466A) : null,
+          icon: PopOnActivate(
+            active: liked,
+            child: LineIcon(LineGlyph.heart,
+                filled: liked, color: liked ? Brand.like : null),
+          ),
           count: post.likeCount,
           tooltip: liked ? 'Unlike' : 'Like',
           onTap: canInteract
@@ -223,16 +228,18 @@ class _Actions extends StatelessWidget {
               : null,
         ),
         _ActionButton(
-          icon: post.isQuestion
-              ? Icons.question_answer_outlined
-              : Icons.chat_bubble_outline_rounded,
+          icon: const LineIcon(LineGlyph.bubble),
           count: post.replyCount,
           tooltip: post.isQuestion ? 'Answer' : 'Reply',
           onTap: () => PostScreen.open(context, post.id, focusReply: true),
         ),
         _ActionButton(
-          icon: saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-          color: saved ? Theme.of(context).colorScheme.primary : null,
+          icon: PopOnActivate(
+            active: saved,
+            child: LineIcon(LineGlyph.bookmark,
+                filled: saved,
+                color: saved ? Theme.of(context).colorScheme.primary : null),
+          ),
           tooltip: saved ? 'Remove from saved' : 'Save',
           onTap: canInteract
               ? () => runGuarded(
@@ -252,14 +259,12 @@ class _ActionButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     this.count,
-    this.color,
     this.onTap,
   });
 
-  final IconData icon;
+  final Widget icon;
   final String tooltip;
   final int? count;
-  final Color? color;
   final VoidCallback? onTap;
 
   @override
@@ -274,7 +279,7 @@ class _ActionButton extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(0, 8, 18, 8),
           child: Row(
             children: [
-              Icon(icon, size: 21, color: color ?? muted),
+              IconTheme.merge(data: IconThemeData(color: muted), child: icon),
               if (count != null && count! > 0) ...[
                 const SizedBox(width: 4),
                 Text('$count', style: TextStyle(color: muted, fontSize: 13.5)),

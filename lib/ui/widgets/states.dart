@@ -91,3 +91,30 @@ Future<bool> runGuarded(BuildContext context, Future<void> Function() action,
     return false;
   }
 }
+
+/// Asks before a destructive action. Returns true only if the user confirms.
+Future<bool> confirmAction(
+  BuildContext context, {
+  required String title,
+  String? message,
+  String action = 'Delete',
+}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: message == null ? null : Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(action),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}

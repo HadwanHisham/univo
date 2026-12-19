@@ -6,6 +6,7 @@ import '../moderation/moderation_screen.dart';
 import '../post/compose_screen.dart';
 import '../profile/profile_screen.dart';
 import '../search/search_screen.dart';
+import '../widgets/line_icons.dart';
 import 'feed_screen.dart';
 
 /// Bottom navigation: Home, Search, New post, Profile, and Moderation for admins.
@@ -46,32 +47,20 @@ class _HomeShellState extends State<HomeShell> {
           }
         },
         destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Home',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.search_rounded),
-            label: 'Search',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.add_box_outlined),
-            label: 'New post',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
-            label: 'Profile',
-          ),
-          if (isAdmin)
-            const NavigationDestination(
-              icon: Icon(Icons.shield_outlined),
-              selectedIcon: Icon(Icons.shield_rounded),
-              label: 'Moderation',
-            ),
+          _tab(LineGlyph.home, 'Home'),
+          _tab(LineGlyph.search, 'Search'),
+          _tab(LineGlyph.compose, 'New post'),
+          _tab(LineGlyph.person, 'Profile'),
+          if (isAdmin) _tab(LineGlyph.shield, 'Moderation'),
         ],
       ),
     );
   }
+
+  static NavigationDestination _tab(LineGlyph glyph, String label) =>
+      NavigationDestination(
+        icon: LineIcon(glyph, size: 25),
+        selectedIcon: LineIcon(glyph, size: 25, filled: true),
+        label: label,
+      );
 }

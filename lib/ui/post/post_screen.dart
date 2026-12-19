@@ -156,6 +156,13 @@ class _ReplyTile extends StatelessWidget {
   final Reply reply;
   final bool isBest;
 
+  Future<void> _confirmDelete(BuildContext context) async {
+    final ok = await confirmAction(context, title: 'Delete this reply?');
+    if (!ok || !context.mounted) return;
+    await runGuarded(
+        context, () => PostRepository.instance.deleteReply(post, reply.id));
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
@@ -200,14 +207,11 @@ class _ReplyTile extends StatelessWidget {
                     if (canDelete)
                       IconButton(
                         visualDensity: VisualDensity.compact,
-                        iconSize: 18,
+                        iconSize: 17,
+                        color: scheme.outline,
                         tooltip: 'Delete reply',
-                        icon: const Icon(Icons.delete_outline_rounded),
-                        onPressed: () => runGuarded(
-                          context,
-                          () => PostRepository.instance
-                              .deleteReply(post, reply.id),
-                        ),
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => _confirmDelete(context),
                       ),
                   ],
                 ),

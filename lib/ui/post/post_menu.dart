@@ -67,25 +67,12 @@ class PostMenuButton extends StatelessWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete this post?'),
-        content:
-            const Text('It will be removed for everyone, with its replies.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final ok = await confirmAction(
+      context,
+      title: 'Delete this post?',
+      message: 'It will be removed for everyone, with its replies.',
     );
-    if (ok != true || !context.mounted) return;
+    if (!ok || !context.mounted) return;
     final deleted = await runGuarded(
         context, () => PostRepository.instance.delete(post.id));
     if (deleted && context.mounted) showSnack(context, 'Post deleted');
