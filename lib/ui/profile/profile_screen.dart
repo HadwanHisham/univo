@@ -141,12 +141,10 @@ class _MyPosts extends StatefulWidget {
 }
 
 class _MyPostsState extends State<_MyPosts> {
-  late final _posts = PostRepository.instance.byAuthor(widget.uid);
-
   @override
   Widget build(BuildContext context) {
     return PostStreamList(
-      stream: _posts,
+      load: () => PostRepository.instance.byAuthor(widget.uid),
       empty: const EmptyState(
         icon: Icons.edit_note_rounded,
         title: "You haven't posted yet",

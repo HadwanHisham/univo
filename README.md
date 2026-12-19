@@ -51,7 +51,7 @@ Univo's rebuild (new design, code and security rules) is by Hadwan.
 - **Motion:** an opening animation that draws the logo, a like burst with rolling counts,
   double-tap to like, shimmer placeholders while loading and smooth screen transitions. All of
   it switches off when the phone's *Remove animations* setting is on.
-- **Also:** likes, saved posts, search as you type, light and dark mode following the phone, and
+- **Also:** pull down to refresh any list, likes, saved posts, search as you type, light and dark mode following the phone, and
   sign-in with email or Google.
 
 ## How anonymity works

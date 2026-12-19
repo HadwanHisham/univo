@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../core/topics.dart';
-import '../../data/models/post.dart';
 import '../../data/repositories/post_repository.dart';
 import '../activity/activity_screen.dart';
 import '../widgets/post_list.dart';
-import '../widgets/motion.dart';
 import '../widgets/states.dart';
 import '../widgets/univo_logo.dart';
 
 /// Home: every approved post, filterable by topic; sorted by latest, hot
-/// this week, or most liked. The bell opens your Activity.
+/// this week, or most liked. Pull down to refresh. The bell (top right)
+/// opens your Activity.
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key});
 
@@ -21,82 +20,44 @@ class FeedScreen extends StatefulWidget {
 class _FeedScreenState extends State<FeedScreen> {
   String? _topic;
   FeedSort _sort = FeedSort.latest;
-  late Stream<List<Post>> _stream = _load();
-
-  Stream<List<Post>> _load() =>
-      PostRepository.instance.feed(topic: _topic, sort: _sort);
-
-  void _update({String? topic, FeedSort? sort, bool clearTopic = false}) {
-    setState(() {
-      if (clearTopic) _topic = null;
-      if (topic != null) _topic = topic;
-      if (sort != null) _sort = sort;
-      _stream = _load();
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
+    final topic = _topic == null ? null : Topics.byId(_topic!);
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
-        leading: const ActivityBell(),
         title: const UnivoWordmark(size: 26),
-        actions: [
-          PopupMenuButton<FeedSort>(
-            tooltip: 'Sort',
-            initialValue: _sort,
-            icon: const Icon(Icons.tune_rounded),
-            onSelected: (sort) => _update(sort: sort),
-            itemBuilder: (_) => [
-              for (final sort in FeedSort.values)
-                PopupMenuItem(
-                  value: sort,
-                  child: Row(
-                    children: [
-                      Icon(_sortIcon(sort), size: 20),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(sort.label)),
-                      if (sort == _sort)
-                        const Icon(Icons.check_rounded, size: 18),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ],
+        actions: const [ActivityBell(), SizedBox(width: 4)],
       ),
       body: Column(
         children: [
           _TopicBar(
             selected: _topic,
-            onSelected: (id) =>
-                id == null ? _update(clearTopic: true) : _update(topic: id),
+            onSelected: (id) => setState(() => _topic = id),
+          ),
+          _SortBar(
+            sort: _sort,
+            onChanged: (sort) => setState(() => _sort = sort),
           ),
           const Divider(),
           Expanded(
-            child: StreamBuilder<List<Post>>(
-              stream: _stream,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) return ErrorState(snapshot.error);
-                if (!snapshot.hasData) return const PostSkeletonList();
-                final topic = _topic == null ? null : Topics.byId(_topic!);
-                return PostListView(
-                  posts: snapshot.data!,
-                  header: _sort == FeedSort.latest ? null : _SortNote(_sort),
-                  empty: EmptyState(
-                    icon: _sort == FeedSort.hot
-                        ? Icons.local_fire_department_outlined
-                        : Icons.forum_outlined,
-                    title: _sort == FeedSort.hot
-                        ? 'Nothing${topic == null ? '' : ' in ${topic.label}'} this week yet'
-                        : topic == null
-                            ? 'Nothing here yet'
-                            : 'No ${topic.label} posts yet',
-                    message: 'Be the first to post. Tap + below.',
-                  ),
-                );
-              },
+            // A new key per topic and sort starts a fresh live query.
+            child: PostStreamList(
+              key: ValueKey((_topic, _sort)),
+              load: () =>
+                  PostRepository.instance.feed(topic: _topic, sort: _sort),
+              empty: EmptyState(
+                icon: _sort == FeedSort.hot
+                    ? Icons.local_fire_department_outlined
+                    : Icons.forum_outlined,
+                title: _sort == FeedSort.hot
+                    ? 'Nothing${topic == null ? '' : ' in ${topic.label}'} this week yet'
+                    : topic == null
+                        ? 'Nothing here yet'
+                        : 'No ${topic.label} posts yet',
+                message: 'Be the first to post. Tap + below.',
+              ),
             ),
           ),
         ],
@@ -111,32 +72,71 @@ IconData _sortIcon(FeedSort sort) => switch (sort) {
       FeedSort.top => Icons.favorite_border_rounded,
     };
 
-/// A line above the list saying how it is sorted, when not by latest.
-class _SortNote extends StatelessWidget {
-  const _SortNote(this.sort);
+/// Under the topics: how the feed is sorted, and the sort menu on the right.
+/// Tapping anywhere on the row opens the menu.
+class _SortBar extends StatelessWidget {
+  const _SortBar({required this.sort, required this.onChanged});
+
   final FeedSort sort;
+  final ValueChanged<FeedSort> onChanged;
+
+  static String _describe(FeedSort sort) => switch (sort) {
+        FeedSort.latest => 'Latest: newest posts first',
+        FeedSort.hot => 'Hot this week: the liveliest posts of the last 7 days',
+        FeedSort.top => 'Most liked: recent posts with the most likes',
+      };
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final text = switch (sort) {
-      FeedSort.hot => 'Hot this week: the liveliest posts of the last 7 days',
-      _ => 'Most liked recent posts',
-    };
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-      child: Row(
-        children: [
-          Icon(_sortIcon(sort), size: 17, color: scheme.primary),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(text,
-                style: TextStyle(
-                    color: scheme.primary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600)),
+    return PopupMenuButton<FeedSort>(
+      tooltip: 'Sort',
+      initialValue: sort,
+      onSelected: onChanged,
+      position: PopupMenuPosition.under,
+      itemBuilder: (_) => [
+        for (final option in FeedSort.values)
+          PopupMenuItem(
+            value: option,
+            child: Row(
+              children: [
+                Icon(_sortIcon(option), size: 20),
+                const SizedBox(width: 12),
+                Expanded(child: Text(option.label)),
+                if (option == sort) const Icon(Icons.check_rounded, size: 18),
+              ],
+            ),
           ),
-        ],
+      ],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 12, 6),
+        child: Row(
+          children: [
+            Icon(_sortIcon(sort), size: 17, color: scheme.primary),
+            const SizedBox(width: 6),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [...previous, if (current != null) current],
+                ),
+                child: Text(
+                  _describe(sort),
+                  key: ValueKey(sort),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: scheme.primary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(Icons.tune_rounded, size: 22, color: scheme.onSurface),
+          ],
+        ),
       ),
     );
   }

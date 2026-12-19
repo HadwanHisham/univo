@@ -157,8 +157,6 @@ class TopicScreen extends StatefulWidget {
 }
 
 class _TopicScreenState extends State<TopicScreen> {
-  late final _posts = PostRepository.instance.feed(topic: widget.topic.id);
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -169,7 +167,7 @@ class _TopicScreenState extends State<TopicScreen> {
         label: Text(widget.topic.isQuestion ? 'Ask' : 'Post'),
       ),
       body: PostStreamList(
-        stream: _posts,
+        load: () => PostRepository.instance.feed(topic: widget.topic.id),
         empty: EmptyState(
           icon: widget.topic.icon,
           title: 'No posts yet',

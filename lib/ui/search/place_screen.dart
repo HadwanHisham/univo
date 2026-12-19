@@ -20,8 +20,6 @@ class PlaceScreen extends StatefulWidget {
 }
 
 class _PlaceScreenState extends State<PlaceScreen> {
-  late final _posts = PostRepository.instance.feed(place: widget.place.id);
-
   @override
   Widget build(BuildContext context) {
     final place = widget.place;
@@ -44,7 +42,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
         label: const Text('Post here'),
       ),
       body: PostStreamList(
-        stream: _posts,
+        load: () => PostRepository.instance.feed(place: widget.place.id),
         empty: EmptyState(
           icon: Icons.place_outlined,
           title: 'Nothing tagged ${place.short} yet',
