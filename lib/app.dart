@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'core/appearance.dart';
 import 'core/theme.dart';
 import 'data/models/session.dart';
 import 'data/repositories/auth_repository.dart';
@@ -67,13 +68,16 @@ class _UnivoMaterialApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Univo',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      themeMode: ThemeMode.system,
-      home: home,
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: Appearance.mode,
+      builder: (context, mode, _) => MaterialApp(
+        title: 'Univo',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        themeMode: mode,
+        home: home,
+      ),
     );
   }
 }

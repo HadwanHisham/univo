@@ -1,3 +1,4 @@
+import '../../core/appearance.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -30,10 +31,12 @@ class ProfileScreen extends StatelessWidget {
               tooltip: 'Menu',
               icon: const Icon(Icons.menu_rounded),
               onSelected: (value) => switch (value) {
+                'appearance' => showAppearanceSheet(context),
                 'about' => _showAbout(context),
                 _ => _confirmSignOut(context),
               },
               itemBuilder: (_) => const [
+                PopupMenuItem(value: 'appearance', child: Text('Appearance')),
                 PopupMenuItem(value: 'about', child: Text('About Univo')),
                 PopupMenuItem(value: 'signout', child: Text('Sign out')),
               ],

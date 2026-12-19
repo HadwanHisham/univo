@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import 'app.dart';
+import 'core/appearance.dart';
 import 'firebase_options.dart';
 
 /// Run against the local Firebase emulators (for testing) with:
@@ -19,5 +20,6 @@ Future<void> main() async {
     await FirebaseAuth.instance.useAuthEmulator(_emulatorHost, 9099);
     FirebaseFirestore.instance.useFirestoreEmulator(_emulatorHost, 8080);
   }
+  await Appearance.load();
   runApp(const UnivoApp());
 }
