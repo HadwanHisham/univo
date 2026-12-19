@@ -20,8 +20,12 @@ it into a Threads-style community: any topic, questions with answers, and modera
 
 Beyond Word was created by a team of two:
 
-- **PARTNER_NAME**: co-creator of the idea; PARTNER_PART
-- **Hadwan Hisham**: co-creator of the idea; backend (Firebase Auth, Firestore), UI and database design
+- **Together:** the idea, the requirements, research with students, and the final presentation
+  and demo.
+- **Muhammad Danial bin Mohd Zahri:** system design (architecture, use case, flowchart and ERD),
+  admin moderation, testing and bug fixing, and the FYP report.
+- **Hadwan Hisham:** UI/UX design, database design, the app screens in Flutter, sign-in with
+  Firebase Authentication, and posting and the feed in Firestore.
 
 Univo's rebuild (new design, code and security rules) is by Hadwan.
 
