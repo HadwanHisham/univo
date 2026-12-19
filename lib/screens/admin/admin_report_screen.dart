@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:beyond_word/models/post.dart';
 import 'package:beyond_word/models/report.dart';
 import 'package:beyond_word/services/post_service.dart';
+import 'package:beyond_word/utils/post_image.dart';
 
 class AdminReportScreen extends StatefulWidget {
   const AdminReportScreen({Key? key}) : super(key: key);
@@ -149,7 +150,7 @@ class _AdminReportScreenState extends State<AdminReportScreen> {
                                   post.mediaUrl!.isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.all(8.0),
-                                  child: Image.network(
+                                  child: PostImage(
                                     post.mediaUrl!,
                                     errorBuilder:
                                         (context, error, stackTrace) =>

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:beyond_word/utils/post_image.dart';
 
 class ViewFullImage extends StatelessWidget {
   final String mediaUrl; // The URL of the image to display
@@ -31,7 +32,7 @@ class ViewFullImage extends StatelessWidget {
           // Media display
           Expanded(
             child: Center(
-              child: Image.network(
+              child: PostImage(
                 mediaUrl,
                 fit: BoxFit.contain, // Ensure the image fits within the screen
                 errorBuilder: (context, error, stackTrace) {

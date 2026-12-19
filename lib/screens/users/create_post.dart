@@ -1,10 +1,10 @@
 // ignore_for_file: use_super_parameters, use_build_context_synchronously, library_private_types_in_public_api
 
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:beyond_word/utils/constants.dart';
+import 'package:beyond_word/utils/post_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:beyond_word/services/post_service.dart';
 
 class CreatePost extends StatefulWidget {
@@ -16,38 +16,31 @@ class CreatePost extends StatefulWidget {
 
 class _CreatePostState extends State<CreatePost> {
   final TextEditingController _postController = TextEditingController();
-  File? _selectedMedia; // Holds the selected image or video
+  Uint8List? _selectedMedia; // The picked image, already resized and compressed
   bool _isSubmitting = false;
 
   Future<void> _pickMedia() async {
     final ImagePicker picker = ImagePicker();
     final XFile? pickedFile = await picker.pickImage(
       source: ImageSource.gallery,
-      imageQuality: 80, // Compress the image
+      // Resize and compress on the phone so the image fits inside the post document
+      maxWidth: pickMaxSide,
+      maxHeight: pickMaxSide,
+      imageQuality: pickQuality,
     );
+    if (pickedFile == null) return;
 
-    if (pickedFile != null) {
-      setState(() {
-        _selectedMedia = File(pickedFile.path);
-      });
+    final bytes = await pickedFile.readAsBytes();
+    if (bytes.length > maxImageBytes) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text("This image is too large. Please choose a smaller one.")),
+      );
+      return;
     }
-  }
-
-  Future<String?> _uploadMedia(File file) async {
-    try {
-      final fileName =
-          '${DateTime.now().millisecondsSinceEpoch}_${file.path.split('/').last}';
-      final storageRef =
-          FirebaseStorage.instance.ref().child('post_media/$fileName');
-
-      // Upload the file to Firebase Storage
-      final uploadTask = await storageRef.putFile(file);
-      final downloadUrl = await uploadTask.ref.getDownloadURL();
-
-      return downloadUrl;
-    } catch (e) {
-      return null;
-    }
+    setState(() {
+      _selectedMedia = bytes;
+    });
   }
 
   Future<void> _createPost() async {
@@ -68,10 +61,9 @@ class _CreatePostState extends State<CreatePost> {
         throw Exception("User not logged in.");
       }
 
-      String? mediaUrl;
-      if (_selectedMedia != null) {
-        mediaUrl = await _uploadMedia(_selectedMedia!);
-      }
+      // The image is stored in the post itself (no Firebase Storage needed)
+      final String? mediaUrl =
+          _selectedMedia != null ? toDataUri(_selectedMedia!) : null;
 
       await PostService().addPost(
         content: _postController.text.trim(),
@@ -197,7 +189,7 @@ class _CreatePostState extends State<CreatePost> {
                           color: Colors.black, // Background color for preview
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(8),
-                            child: Image.file(
+                            child: Image.memory(
                               _selectedMedia!,
                               fit: BoxFit.contain, // Fit media inside square
                             ),

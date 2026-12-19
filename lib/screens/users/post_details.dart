@@ -4,6 +4,7 @@ import 'package:beyond_word/models/post.dart';
 import 'package:beyond_word/services/post_service.dart';
 import 'package:beyond_word/widgets/comment_section.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:beyond_word/utils/post_image.dart';
 
 class PostDetails extends StatefulWidget {
   final String postId;
@@ -157,7 +158,7 @@ class _PostDetailsState extends State<PostDetails>
                                         maxHeight:
                                             350, // Limit the height of the media box
                                       ),
-                                      child: Image.network(
+                                      child: PostImage(
                                         post.mediaUrl!,
                                         width: double.infinity,
                                         fit: BoxFit.contain,

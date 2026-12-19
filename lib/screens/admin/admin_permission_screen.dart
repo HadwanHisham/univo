@@ -3,6 +3,7 @@ import 'package:beyond_word/models/post.dart';
 import 'package:beyond_word/services/post_service.dart';
 import '../../utils/navigator_key.dart';
 import '../shared/media_full_view.dart';
+import 'package:beyond_word/utils/post_image.dart';
 
 class AdminPermissionScreen extends StatelessWidget {
   const AdminPermissionScreen({Key? key}) : super(key: key);
@@ -107,7 +108,7 @@ class AdminPermissionScreen extends StatelessWidget {
                               },
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
-                                child: Image.network(
+                                child: PostImage(
                                   post.mediaUrl!,
                                   height: 200,
                                   width: double.infinity,

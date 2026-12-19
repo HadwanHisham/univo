@@ -8,6 +8,7 @@ import 'package:beyond_word/widgets/comment_section.dart';
 import 'package:beyond_word/widgets/like_button.dart';
 import 'package:beyond_word/widgets/dot_button.dart';
 import 'package:beyond_word/services/post_service.dart';
+import 'package:beyond_word/utils/post_image.dart';
 
 class PostCard extends StatefulWidget {
   final Post post;
@@ -157,7 +158,7 @@ class _PostCardState extends State<PostCard> {
                 height: 200,
                 width: MediaQuery.of(context).size.width * 0.5,
                 color: Colors.grey[200],
-                child: Image.network(
+                child: PostImage(
                   widget.post.mediaUrl!,
                   fit: BoxFit.cover,
                   errorBuilder: (context, error, stackTrace) {
