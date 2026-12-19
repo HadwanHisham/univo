@@ -4,6 +4,7 @@ import '../../core/topics.dart';
 import '../../data/models/post.dart';
 import '../../data/repositories/post_repository.dart';
 import '../widgets/post_list.dart';
+import '../widgets/motion.dart';
 import '../widgets/states.dart';
 import '../widgets/univo_logo.dart';
 
@@ -63,7 +64,7 @@ class _FeedScreenState extends State<FeedScreen> {
               stream: _stream,
               builder: (context, snapshot) {
                 if (snapshot.hasError) return ErrorState(snapshot.error);
-                if (!snapshot.hasData) return const LoadingState();
+                if (!snapshot.hasData) return const PostSkeletonList();
                 return PostListView(
                   posts: snapshot.data!,
                   empty: EmptyState(

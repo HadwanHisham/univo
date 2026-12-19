@@ -48,6 +48,10 @@ ThemeData buildTheme(Brightness brightness) {
       thickness: 0.6,
       space: 0,
     ),
+    // Screens fade and slide forward instead of the default zoom.
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+    }),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: background,
       surfaceTintColor: Colors.transparent,

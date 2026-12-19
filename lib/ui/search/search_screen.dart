@@ -7,6 +7,7 @@ import '../../data/models/post.dart';
 import '../../data/repositories/post_repository.dart';
 import '../post/compose_screen.dart';
 import '../widgets/post_list.dart';
+import '../widgets/motion.dart';
 import '../widgets/states.dart';
 
 /// Search posts by words, or browse a topic.
@@ -90,7 +91,7 @@ class _SearchScreenState extends State<SearchScreen> {
       builder: (context, snapshot) {
         if (snapshot.hasError) return ErrorState(snapshot.error);
         if (snapshot.connectionState != ConnectionState.done) {
-          return const LoadingState();
+          return const PostSkeletonList(count: 3);
         }
         return PostListView(
           posts: snapshot.data!,

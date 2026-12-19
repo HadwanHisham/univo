@@ -8,6 +8,7 @@ import '../../data/models/session.dart';
 import '../../data/repositories/post_repository.dart';
 import '../widgets/nickname_avatar.dart';
 import '../widgets/post_tile.dart';
+import '../widgets/motion.dart';
 import '../widgets/states.dart';
 
 /// A post with its replies. For Q&A posts, replies are answers and the asker
@@ -59,7 +60,7 @@ class _PostScreenState extends State<PostScreen> {
         if (snapshot.hasError) {
           body = ErrorState(snapshot.error);
         } else if (snapshot.connectionState == ConnectionState.waiting) {
-          body = const LoadingState();
+          body = const PostSkeletonList(count: 1);
         } else if (post == null) {
           body = const EmptyState(
             icon: Icons.delete_sweep_outlined,
@@ -174,8 +175,12 @@ class _ReplyTile extends StatelessWidget {
     final canMarkBest =
         post.isQuestion && isAsker && reply.authorId != session.uid;
 
-    return Container(
-      color: isBest ? scheme.primaryContainer.withValues(alpha: 0.35) : null,
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOut,
+      color: isBest
+          ? scheme.primaryContainer.withValues(alpha: 0.35)
+          : scheme.primaryContainer.withValues(alpha: 0),
       padding: const EdgeInsets.fromLTRB(16, 12, 4, 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

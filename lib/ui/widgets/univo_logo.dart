@@ -8,10 +8,13 @@ import '../../core/theme.dart';
 /// Drawn in code so it is sharp at every size; the same painter also
 /// generates the launcher icon (see tool/generate_icons.dart).
 class UnivoMarkPainter extends CustomPainter {
-  const UnivoMarkPainter({this.inverted = false});
+  const UnivoMarkPainter({this.inverted = false, this.uProgress = 1});
 
   /// false: gradient bubble with a white "u". true: white bubble with a gradient "u".
   final bool inverted;
+
+  /// How much of the "u" is drawn, 0 to 1: the intro draws it like a pen.
+  final double uProgress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -51,8 +54,15 @@ class UnivoMarkPainter extends CustomPainter {
       ..arcTo(Rect.fromCircle(center: Offset(s * 0.5, bottom), radius: r),
           math.pi, -math.pi, false)
       ..lineTo(s * 0.5 + r, top);
+    if (uProgress <= 0) return;
+    final stroke = uProgress >= 1
+        ? u
+        : (() {
+            final metric = u.computeMetrics().first;
+            return metric.extractPath(0, metric.length * uProgress);
+          })();
     canvas.drawPath(
-      u,
+      stroke,
       Paint()
         ..isAntiAlias = true
         ..style = PaintingStyle.stroke
@@ -65,7 +75,8 @@ class UnivoMarkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(UnivoMarkPainter old) => old.inverted != inverted;
+  bool shouldRepaint(UnivoMarkPainter old) =>
+      old.inverted != inverted || old.uProgress != uProgress;
 }
 
 class UnivoMark extends StatelessWidget {

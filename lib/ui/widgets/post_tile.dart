@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/post_image.dart';
-import '../../core/theme.dart';
 import '../../core/time_ago.dart';
 import '../../core/topics.dart';
 import '../../data/models/post.dart';
@@ -14,6 +13,7 @@ import '../post/full_image_screen.dart';
 import '../post/post_menu.dart';
 import '../post/post_screen.dart';
 import 'line_icons.dart';
+import 'motion.dart';
 import 'nickname_avatar.dart';
 import 'states.dart';
 
@@ -29,7 +29,7 @@ class PostTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
+    final tile = InkWell(
       onTap: inThread ? null : () => PostScreen.open(context, post.id),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
@@ -58,7 +58,7 @@ class PostTile extends StatelessWidget {
                   ],
                   if (post.image != null) ...[
                     const SizedBox(height: 10),
-                    _Photo(post.image!),
+                    _Photo(post: post, doubleTapToLike: !inThread),
                   ],
                   _Badges(post: post),
                   _Actions(post: post),
@@ -69,7 +69,25 @@ class PostTile extends StatelessWidget {
         ),
       ),
     );
+    // In the thread, double-tap anywhere on the post to like it. In lists a
+    // single tap opens the thread, so there only the photo takes double-taps.
+    if (!inThread) return tile;
+    return DoubleTapHeart(
+      onDoubleTap: post.isApproved ? () => _setLike(context, post, true) : null,
+      child: tile,
+    );
   }
+}
+
+/// Likes or unlikes [post] for the signed-in user, with a light tap feel.
+void _setLike(BuildContext context, Post post, bool like) {
+  final uid = context.read<Session>().uid;
+  if (!post.isApproved || post.isLikedBy(uid) == like) return;
+  HapticFeedback.lightImpact();
+  runGuarded(
+    context,
+    () => PostRepository.instance.setLiked(post.id, uid, like),
+  );
 }
 
 class _Header extends StatelessWidget {
@@ -126,23 +144,30 @@ class _Header extends StatelessWidget {
 }
 
 class _Photo extends StatelessWidget {
-  const _Photo(this.source);
-  final String source;
+  const _Photo({required this.post, required this.doubleTapToLike});
+  final Post post;
+  final bool doubleTapToLike;
 
   @override
   Widget build(BuildContext context) {
+    final source = post.image!;
+    final photo = ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 380),
+        child: PostImage(source, fit: BoxFit.cover, width: double.infinity),
+      ),
+    );
+    void open() => FullImageScreen.open(context, source);
     return Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: GestureDetector(
-        onTap: () => FullImageScreen.open(context, source),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 380),
-            child: PostImage(source, fit: BoxFit.cover, width: double.infinity),
-          ),
-        ),
-      ),
+      child: doubleTapToLike && post.isApproved
+          ? DoubleTapHeart(
+              onTap: open,
+              onDoubleTap: () => _setLike(context, post, true),
+              child: photo,
+            )
+          : GestureDetector(onTap: open, child: photo),
     );
   }
 }
@@ -209,23 +234,10 @@ class _Actions extends StatelessWidget {
     return Row(
       children: [
         _ActionButton(
-          icon: PopOnActivate(
-            active: liked,
-            child: LineIcon(LineGlyph.heart,
-                filled: liked, color: liked ? Brand.like : null),
-          ),
+          icon: LikeHeart(liked: liked),
           count: post.likeCount,
           tooltip: liked ? 'Unlike' : 'Like',
-          onTap: canInteract
-              ? () {
-                  HapticFeedback.lightImpact();
-                  runGuarded(
-                    context,
-                    () => PostRepository.instance
-                        .setLiked(post.id, session.uid, !liked),
-                  );
-                }
-              : null,
+          onTap: canInteract ? () => _setLike(context, post, !liked) : null,
         ),
         _ActionButton(
           icon: const LineIcon(LineGlyph.bubble),
@@ -280,9 +292,10 @@ class _ActionButton extends StatelessWidget {
           child: Row(
             children: [
               IconTheme.merge(data: IconThemeData(color: muted), child: icon),
-              if (count != null && count! > 0) ...[
+              if (count != null) ...[
                 const SizedBox(width: 4),
-                Text('$count', style: TextStyle(color: muted, fontSize: 13.5)),
+                RollingCount(count!,
+                    style: TextStyle(color: muted, fontSize: 13.5)),
               ],
             ],
           ),

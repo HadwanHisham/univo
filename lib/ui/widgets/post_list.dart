@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/models/post.dart';
+import 'motion.dart';
 import 'post_tile.dart';
 import 'states.dart';
 
@@ -24,7 +25,7 @@ class PostStreamList extends StatelessWidget {
       stream: stream,
       builder: (context, snapshot) {
         if (snapshot.hasError) return ErrorState(snapshot.error);
-        if (!snapshot.hasData) return const LoadingState();
+        if (!snapshot.hasData) return const PostSkeletonList();
         return PostListView(
             posts: snapshot.data!, empty: empty, header: header);
       },
@@ -57,8 +58,12 @@ class PostListView extends StatelessWidget {
           i < extra ? const SizedBox.shrink() : const Divider(),
       itemBuilder: (_, i) => i < extra
           ? header!
-          : PostTile(
-              key: ValueKey(posts[i - extra].id), post: posts[i - extra]),
+          : AppearOnce(
+              key: ValueKey(posts[i - extra].id),
+              id: posts[i - extra].id,
+              index: i - extra,
+              child: PostTile(post: posts[i - extra]),
+            ),
     );
   }
 }

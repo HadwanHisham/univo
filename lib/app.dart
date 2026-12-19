@@ -8,13 +8,40 @@ import 'data/repositories/auth_repository.dart';
 import 'data/repositories/user_repository.dart';
 import 'ui/auth/welcome_screen.dart';
 import 'ui/home/home_shell.dart';
+import 'ui/intro/intro_screen.dart';
 import 'ui/widgets/univo_logo.dart';
+
+/// Plays the intro once, then fades into the app.
+class UnivoApp extends StatefulWidget {
+  const UnivoApp({super.key});
+
+  @override
+  State<UnivoApp> createState() => _UnivoAppState();
+}
+
+class _UnivoAppState extends State<UnivoApp> {
+  bool _intro = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 450),
+      switchInCurve: Curves.easeOut,
+      child: _intro
+          ? _UnivoMaterialApp(
+              key: const ValueKey('intro'),
+              home: IntroScreen(onDone: () => setState(() => _intro = false)),
+            )
+          : const _AuthGate(key: ValueKey('app')),
+    );
+  }
+}
 
 /// Signed out: the welcome flow. Signed in: the app, with a [Session]
 /// provided above the navigator so every screen can read it.
 /// Signing in or out swaps the whole app, which also clears navigation.
-class UnivoApp extends StatelessWidget {
-  const UnivoApp({super.key});
+class _AuthGate extends StatelessWidget {
+  const _AuthGate({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +62,7 @@ class UnivoApp extends StatelessWidget {
 }
 
 class _UnivoMaterialApp extends StatelessWidget {
-  const _UnivoMaterialApp({required this.home});
+  const _UnivoMaterialApp({super.key, required this.home});
   final Widget home;
 
   @override

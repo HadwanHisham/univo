@@ -7,6 +7,7 @@ import '../post/compose_screen.dart';
 import '../profile/profile_screen.dart';
 import '../search/search_screen.dart';
 import '../widgets/line_icons.dart';
+import '../widgets/motion.dart';
 import 'feed_screen.dart';
 
 /// Bottom navigation: Home, Search, New post, Profile, and Moderation for admins.
@@ -47,20 +48,35 @@ class _HomeShellState extends State<HomeShell> {
           }
         },
         destinations: [
-          _tab(LineGlyph.home, 'Home'),
-          _tab(LineGlyph.search, 'Search'),
-          _tab(LineGlyph.compose, 'New post'),
-          _tab(LineGlyph.person, 'Profile'),
-          if (isAdmin) _tab(LineGlyph.shield, 'Moderation'),
+          _tab(LineGlyph.home, 'Home', selectedIndex == 0),
+          _tab(LineGlyph.search, 'Search', selectedIndex == 1),
+          _tab(LineGlyph.compose, 'New post', false),
+          _tab(LineGlyph.person, 'Profile', selectedIndex == 3),
+          if (isAdmin) _tab(LineGlyph.shield, 'Moderation', selectedIndex == 4),
         ],
       ),
     );
   }
 
-  static NavigationDestination _tab(LineGlyph glyph, String label) =>
+  /// One icon for both states: it pops and morphs from outline to filled.
+  static NavigationDestination _tab(
+          LineGlyph glyph, String label, bool selected) =>
       NavigationDestination(
-        icon: LineIcon(glyph, size: 25),
-        selectedIcon: LineIcon(glyph, size: 25, filled: true),
+        icon: PopOnActivate(
+          active: selected,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween(begin: 0.8, end: 1.0).animate(animation),
+                child: child,
+              ),
+            ),
+            child: LineIcon(glyph,
+                key: ValueKey(selected), size: 25, filled: selected),
+          ),
+        ),
         label: label,
       );
 }

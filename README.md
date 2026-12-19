@@ -38,6 +38,9 @@ Univo's rebuild (new design, code and security rules) is by Hadwan.
 - **Safety:** posts with a photo wait for a moderator. Anyone can report a post with a reason.
   Moderators approve or reject photo posts, keep or hide reported posts, and add other moderators
   by nickname.
+- **Motion:** an opening animation that draws the logo, a like burst with rolling counts,
+  double-tap to like, shimmer placeholders while loading and smooth screen transitions. All of
+  it switches off when the phone's *Remove animations* setting is on.
 - **Also:** likes, saved posts, search as you type, light and dark mode following the phone, and
   sign-in with email or Google.
 
@@ -83,7 +86,8 @@ lib/
   core/                theme and colours, topics, nickname words, time labels, photo handling
   data/models/         Post, Reply, Report, Session
   data/repositories/   auth, users, posts and replies, moderation: all Firestore access lives here
-  ui/                  screens by feature: auth, home, post, search, profile, moderation, widgets
+  ui/                  screens by feature: intro, auth, home, post, search, profile, moderation,
+                       and shared widgets (icons, motion, post tiles)
 firestore.rules        server-side security rules
 firestore.indexes.json composite indexes for the feed, topics, profile and search
 tool/                  rules_check.py, seed_demo.py, generate_icons.dart
