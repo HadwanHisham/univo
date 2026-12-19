@@ -49,7 +49,12 @@ class PostListView extends StatelessWidget {
   Widget build(BuildContext context) {
     final extra = header == null ? 0 : 1;
     if (posts.isEmpty) {
-      return ListView(children: [if (header != null) header!, empty]);
+      // Still scrollable (so pull gestures work), with the message centred
+      // in whatever space is left.
+      return CustomScrollView(slivers: [
+        if (header != null) SliverToBoxAdapter(child: header),
+        SliverFillRemaining(hasScrollBody: false, child: empty),
+      ]);
     }
     return ListView.separated(
       padding: const EdgeInsets.only(bottom: 24),

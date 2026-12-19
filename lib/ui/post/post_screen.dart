@@ -101,43 +101,52 @@ class _PostScreenState extends State<PostScreen> {
           (false, false) => '$count replies',
         };
 
-        return ListView(
-          padding: const EdgeInsets.only(bottom: 16),
-          children: [
-            PostTile(post: post, inThread: true),
-            const Divider(),
-            if (snapshot.hasError)
-              ErrorState(snapshot.error)
-            else if (!snapshot.hasData)
-              const LoadingState()
-            else ...[
-              if (count > 0)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-                  child: Text(label,
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color:
-                              Theme.of(context).colorScheme.onSurfaceVariant)),
-                ),
-              if (replies.isEmpty)
-                EmptyState(
-                  icon: post.isQuestion
-                      ? Icons.lightbulb_outline_rounded
-                      : Icons.chat_bubble_outline_rounded,
-                  title: post.isQuestion ? 'No answers yet' : 'No replies yet',
-                  message: post.isQuestion
-                      ? 'Know the answer? Help a fellow student.'
-                      : 'Start the conversation.',
-                ),
-              for (final reply in replies)
-                _ReplyTile(
-                  key: ValueKey(reply.id),
-                  post: post,
-                  reply: reply,
-                  isBest: reply.id == post.bestReplyId,
-                ),
-            ],
+        final Widget? fill = snapshot.hasError
+            ? ErrorState(snapshot.error)
+            : !snapshot.hasData
+                ? const LoadingState()
+                : replies.isEmpty
+                    ? EmptyState(
+                        icon: post.isQuestion
+                            ? Icons.lightbulb_outline_rounded
+                            : Icons.chat_bubble_outline_rounded,
+                        title: post.isQuestion
+                            ? 'No answers yet'
+                            : 'No replies yet',
+                        message: post.isQuestion
+                            ? 'Know the answer? Help a fellow student.'
+                            : 'Start the conversation.',
+                      )
+                    : null;
+
+        return CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(child: PostTile(post: post, inThread: true)),
+            const SliverToBoxAdapter(child: Divider()),
+            if (fill != null)
+              SliverFillRemaining(hasScrollBody: false, child: fill)
+            else
+              SliverPadding(
+                padding: const EdgeInsets.only(bottom: 16),
+                sliver: SliverList.list(children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                    child: Text(label,
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant)),
+                  ),
+                  for (final reply in replies)
+                    _ReplyTile(
+                      key: ValueKey(reply.id),
+                      post: post,
+                      reply: reply,
+                      isBest: reply.id == post.bestReplyId,
+                    ),
+                ]),
+              ),
           ],
         );
       },
@@ -300,7 +309,6 @@ class _ReplyBar extends StatefulWidget {
 
 class _ReplyBarState extends State<_ReplyBar> {
   final _text = TextEditingController();
-  bool _sending = false;
 
   @override
   void dispose() {
@@ -310,9 +318,12 @@ class _ReplyBarState extends State<_ReplyBar> {
 
   Future<void> _send() async {
     final text = _text.text.trim();
-    if (text.isEmpty || _sending) return;
+    if (text.isEmpty) return;
     final session = context.read<Session>();
-    setState(() => _sending = true);
+    // Clear straight away: the reply already shows in the thread from the
+    // phone's local copy, long before the server confirms it. Clearing first
+    // also stops a quick second tap from sending it twice.
+    _text.clear();
     final ok = await runGuarded(
       context,
       () => PostRepository.instance.addReply(
@@ -323,9 +334,9 @@ class _ReplyBarState extends State<_ReplyBar> {
       ),
       failure: "Couldn't send your reply. Please try again.",
     );
-    if (!mounted) return;
-    setState(() => _sending = false);
-    if (ok) _text.clear();
+    // If it failed, give the words back so nothing typed is lost (unless
+    // something new has been typed meanwhile).
+    if (!ok && mounted && _text.text.isEmpty) _text.text = text;
   }
 
   @override
@@ -385,13 +396,8 @@ class _ReplyBarState extends State<_ReplyBar> {
                 valueListenable: _text,
                 builder: (context, value, _) => IconButton.filled(
                   tooltip: 'Send',
-                  onPressed:
-                      value.text.trim().isEmpty || _sending ? null : _send,
-                  icon: _sending
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.arrow_upward_rounded),
+                  onPressed: value.text.trim().isEmpty ? null : _send,
+                  icon: const Icon(Icons.arrow_upward_rounded),
                 ),
               ),
             ],

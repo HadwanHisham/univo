@@ -19,12 +19,21 @@ class EmptyState extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 48),
+        // A little more space below than above: optically centred.
+        padding: const EdgeInsets.fromLTRB(40, 32, 40, 72),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 44, color: scheme.primary.withValues(alpha: 0.7)),
-            const SizedBox(height: 14),
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer.withValues(alpha: 0.55),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 36, color: scheme.primary),
+            ),
+            const SizedBox(height: 16),
             Text(title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context)
